@@ -27,23 +27,20 @@ export function createExam(root, { store, earn, onPlay, onLeave, card }) {
   const $ = q => root.querySelector(q), canvas = $('.g-c'), c = canvas.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, fx = createSparks($('.g-fx'), { calm }), log = logOf(store, 'exam'), decks = EXAMS.map(() => []);
   // mode: menu 고르기, bow 고개를 숙이는 중, play 푸는 중, held 멈춤, sure 낼지 묻는 중, rise 시험지를 내는 중, end 결과, look 채점한 시험지 보기
   let exam = EXAMS[0], mode = 'menu', list = [], at = 0, right = 0, missed = [], left = 0, last = 0, id = 0, round = 0, W = 0, H = 0, wall = null, floor = null, look = 0, turning = null, dots = [];
-  const paper = $('#ex-paper'), sheet = $('#ex-sheet'), hand = $('#ex-hand'), hc = hand.getContext('2d'), tip = { x: 0, y: 0, z: 1 }, mouse = { x: 0, y: 0, on: false }; let dab = null, last_page = {}, spill = null, stroke = null, drew = false, nail = null, wet = 1, dipped = -9e9, warned = 0, sounded = 0, bleeds = [];
+  const paper = $('#ex-paper'), sheet = $('#ex-sheet'), hand = $('#ex-hand'), hc = hand.getContext('2d'), tip = { x: 0, y: 0, z: 1 }, mouse = { x: 0, y: 0, on: false }; let dab = null, spill = null, stroke = null, drew = false, nail = null, wet = 1, dipped = -9e9, warned = 0, sounded = 0, bleeds = [];
   const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
   /* ---------- 시험 ---------- */
-  const solving = () => mode === 'play', marked = () => list.filter(q => q.marks.length).length, good = q => q.marks.length === 1 && q.all[q.marks[0]] === q.a, wrote = q => q.marks.map(n => q.all[n]).join(', '), named = () => [...list, last_page].some(q => q.named);
+  const solving = () => mode === 'play', marked = () => list.filter(q => q.marks.length).length, good = q => q.marks.length === 1 && q.all[q.marks[0]] === q.a, wrote = q => q.marks.map(n => q.all[n]).join(', '), named = () => list.some(q => q.named);
   function begin(e) {
     round++; exam = e; const n = EXAMS.indexOf(e), pool = decks[n]; if (pool.length < exam.n) { const kept = new Set(pool); pool.push(...shuffle(QUIZ[n].filter(q => !kept.has(q)))); } list = pool.splice(0, exam.n).map(q => ({ ...q, all: shuffle([q.a, ...q.no]), marks: [] })); // 모든 문제가 한 번씩 나온 뒤에 다시 섞는다
-    at = right = 0; missed = []; left = exam.sec; last = 0; dab = turning = stroke = null; drew = false; last_page = {}; nail = null; wet = 1; dipped = -9e9; warned = 0; bleeds = []; mouse.on = false; fx.stop(); root.classList.add('playing'); root.classList.remove('graded'); paper.style.visibility = ''; $('#ex-over').hidden = $('#ex-hold').hidden = $('#ex-sure').hidden = true; onPlay(true); fit(); draw(); rest(tip); mode = 'bow'; look = 0; sfx('pass'); if (calm) { look = 1; mode = 'play'; } place(); loop();
+    at = right = 0; missed = []; left = exam.sec; last = 0; dab = turning = stroke = null; drew = false; nail = null; wet = 1; dipped = -9e9; warned = 0; bleeds = []; mouse.on = false; fx.stop(); root.classList.add('playing'); root.classList.remove('graded'); paper.style.visibility = ''; $('#ex-over').hidden = $('#ex-hold').hidden = $('#ex-sure').hidden = true; onPlay(true); fit(); draw(); rest(tip); mode = 'bow'; look = 0; sfx('pass'); if (calm) { look = 1; mode = 'play'; } place(); loop();
   }
   const button = (cls, text, act) => { const b = make('button', cls, text); b.onclick = act; return b; };
-  function draw() { // 지금 장을 그린다. at이 문제 수와 같으면 마지막 검산하는 장
-    const done = mode === 'look', q = list[at]; inkOn(); root.classList.toggle('sum', !q); $('#ex-n').textContent = `${exam.name} 시험지`; $('#ex-r').textContent = store.get('nick') || '선비'; sheet.scrollTop = 0; dots = [];
+  function draw() { // 지금 장을 그린다. 마지막 장에서 바로 시험지를 낸다(검산하는 장은 사용자가 없앰)
+    const done = mode === 'look', q = list[at]; inkOn(); $('#ex-n').textContent = `${exam.name} 시험지`; $('#ex-r').textContent = store.get('nick') || '선비'; sheet.scrollTop = 0; dots = [];
     $('#ex-dots').replaceChildren(...list.map((q, n) => { const b = button(`${n === at ? 'now' : ''} ${q.marks.length ? 'full' : ''} ${done ? (good(q) ? 'good' : 'bad') : ''}`, n + 1, () => turn(n)); b.setAttribute('aria-label', `${n + 1}번 문제${done ? (good(q) ? ', 맞음' : ', 틀림') : q.marks.length ? ', 답을 찍음' : ', 아직 안 풂'}`); return b; }));
-    const nav = $('#ex-nav'), back = at ? [button('', '앞 장', () => turn(at - 1))] : [], on = at < exam.n - (done ? 1 : 0) ? [button(done || at < exam.n - 1 ? 'go' : 'go', at === exam.n - 1 ? '검산하기' : '다음 장', () => turn(at + 1))] : [];
-    if (!q) { // 검산하는 장
-      const many = list.filter(q => q.marks.length > 1).length; $('#ex-q').textContent = named() ? '검산하기: 이름 칸에 먹이 묻었어요! 이대로 내면 0점이에요' : many ? `검산하기: 답이 두 개인 문제가 ${many}개 있어요` : marked() === exam.n ? '검산하기: 답을 모두 찍었어요' : `검산하기: ${exam.n - marked()}문제가 비어 있어요`; $('#ex-a').className = 'all'; $('#ex-a').replaceChildren(...list.map((q, n) => { const b = button(q.marks.length === 1 ? '' : 'none', null, () => turn(n)); b.append(make('i', '', n + 1), make('span', '', q.q), make('strong', '', q.marks.length > 1 ? `복수 정답(${q.marks.map(n => n + 1).join(', ')}번)` : wrote(q) || '비어 있음')); return b; })); $('#ex-why').hidden = true; nav.replaceChildren(...back, button('go', '시험지 내기', ask)); return;
-    }
+    const nav = $('#ex-nav'), back = at ? [button('', '앞 장', () => turn(at - 1))] : [], on = at < exam.n - 1 ? [button('go', '다음 장', () => turn(at + 1))] : done ? [] : [button('go', '시험지 내기', ask)];
     $('#ex-q').textContent = `${at + 1}. ${q.q}`; $('#ex-a').className = ''; $('#ex-a').replaceChildren(...q.all.map((t, n) => { const b = button('', null, e => { if (!e.detail) pick(n); }), k = make('canvas'); k.width = k.height = 120; b.append(make('i', '', n + 1), make('span', '', t), k); b.setAttribute('aria-pressed', q.marks.includes(n)); dots.push(k); if (done) { b.disabled = true; if (t === q.a) { b.className = 'yes'; ring(k); } else if (q.marks.includes(n)) { b.className = 'no'; cross(k); } } return b; }));
     if (q.moved) { q.moved = false; if (q.marks.length) inkOf(); for (const n of q.marks) { const [x, y, w, h] = spot(dots[n]); lay(q, [x + w / 2, y + h / 2, 21, n + 5, false]); } }
     $('#ex-why').hidden = !done; if (done) { const ok = good(q); $('#ex-mark').textContent = ok ? '맞았어요' : !q.marks.length ? '답을 찍지 않았어요' : q.marks.length > 1 ? '복수 정답이라 틀렸어요' : '틀렸어요'; $('#ex-mark').className = ok ? 'ok' : ''; $('#ex-t').textContent = (ok ? '' : `답은 ${q.a}. `) + q.why; picture(q); nav.replaceChildren(...back, button('', '결과로', result), ...on); } else nav.replaceChildren(...back, ...on);
@@ -51,7 +48,7 @@ export function createExam(root, { store, earn, onPlay, onLeave, card }) {
   function picture(q) { const k = $('#ex-card'), my = round, n = at; k.hidden = !q.card; k.width = 240; k.height = 335; k.removeAttribute('aria-label'); if (q.card) Promise.resolve(card(q.card)).then(p => { if (!p || my !== round || n !== at || mode !== 'look') return; const g = k.getContext('2d'), z = Math.min(240 / p.width, 335 / p.height), w = p.width * z, h = p.height * z; g.imageSmoothingQuality = 'high'; g.drawImage(p, (240 - w) / 2, (335 - h) / 2, w, h); k.setAttribute('aria-label', `${q.card} 카드`); }).catch(() => {}); }
   function pick(n) { if (!solving() || turning || dab || stroke) return; dab = { k: dots[n], t: 0, x: tip.x, y: tip.y }; if (calm) finishDab(); } // 글쇠로 고르면 붓이 그 원에 가서 찍는다
   /* 붓: 짧게 누르면 먹이 찍히고, 꾹 누르거나 끌면 그려진다. 시험지 먹은 장마다 따로 남고, 종이 밖은 돗자리에 묻는다. 답은 원 안에 들어간 먹으로만 재고, 한번 묻은 먹은 지울 수 없다(모두 사용자 결정) */
-  const page = () => list[at] || last_page;
+  const page = () => list[at];
   function inkOn() { sheet.querySelector('.ink')?.remove(); const p = page().ink; if (p) sheet.append(p); }
   function inkOf() { // 이 장의 먹 종이. 처음 찍을 때 만든다
     const q = page(); if (!q.ink) { const w = sheet.clientWidth, h = sheet.clientHeight, d = Math.min(2, devicePixelRatio || 1), k = make('canvas'); q.ink = make('div', 'ink'); q.ink.style.cssText = `width:${w}px;height:${h}px`; k.width = w * d; k.height = h * d; k.getContext('2d').scale(d, d); q.ink.append(k, ...[0, 1, 2, 3].map(n => { const i = make('i'); i.style.cssText = `left:${n % 3 ? w : 0}px;top:${n > 1 ? h : 0}px`; return i; })); inkOn(); } return q.ink;
@@ -75,7 +72,7 @@ export function createExam(root, { store, earn, onPlay, onLeave, card }) {
     g.restore(); if (wet > .5 && stroke.run - stroke.bled > 7) { stroke.bled = stroke.run; spread(g, b[0], b[1], r * .98, .5, .012 * (wet - .4) * 2, .35); }
   }
   function reflow() { // 화면을 돌려 종이 크기가 바뀌면 그림은 새 자리에 맞출 수 없어, 찍은 답만 새 원에 다시 찍어 둔다
-    const w = sheet.clientWidth; let any = false; for (const q of [...list, last_page]) if (q.ink && parseFloat(q.ink.style.width) !== w) { q.ink.remove(); q.ink = null; q.moved = any = true; } if (any && !turning) draw();
+    const w = sheet.clientWidth; let any = false; for (const q of list) if (q.ink && parseFloat(q.ink.style.width) !== w) { q.ink.remove(); q.ink = null; q.moved = any = true; } if (any && !turning) draw();
   }
   const spot = k => { let x = 0, y = 0; for (let e = k; e && e !== sheet; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return [x, y, k.offsetWidth, k.offsetHeight]; };
   function fill([x, y, w, h], round) { // 이 자리에서 먹이 차지한 비율
@@ -86,7 +83,7 @@ export function createExam(root, { store, earn, onPlay, onLeave, card }) {
   }
   function down(e) {
     drew = false; if (!solving() || turning || stroke || e.button || e.target.closest('#ex-nav,#ex-dots,.g-stop,.bt-box')) return; follow(e); finishDab(); if (near() && !e.target.closest('#ex-paper')) { dip(); drew = true; return; } const el = inkOf();
-    stroke = { id: e.pointerId, map: mapper(el), x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, r: 5, t: 0, run: 0, bled: 0, speed: 0, seed: Math.random() * 99, hairs: null, on: false, link: !list[at] && !!e.target.closest('#ex-a button'), touch: e.pointerType !== 'mouse' }; follow(e);
+    stroke = { id: e.pointerId, map: mapper(el), x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, r: 5, t: 0, run: 0, bled: 0, speed: 0, seed: Math.random() * 99, hairs: null, on: false, touch: e.pointerType !== 'mouse' }; follow(e);
   }
   const follow = e => { const b = root.getBoundingClientRect(); mouse.x = e.clientX - b.left; mouse.y = e.clientY - b.top; };
   // 붓이 머금은 먹(wet)은 칠할수록 줄고, 벼루에 찍어야 다시 찬다(사용자 결정)
@@ -103,7 +100,7 @@ export function createExam(root, { store, earn, onPlay, onLeave, card }) {
   function press(dt) { // 가만히 누르고 있으면 먹이 번진다
     if (!stroke) return; stroke.t += dt; if (!stroke.on) { if (stroke.t > .28) startStroke(); return; } if (stroke.t > .12 && stroke.r < 20) { if (wet <= 0) return dry(); wet = Math.max(0, wet - dt * .3); if (wet < .3) return; stroke.r = Math.min(20, stroke.r + dt * 9); drop(stroke.x, stroke.y, stroke.r); if (stroke.hairs) for (const h of stroke.hairs) h.px = null; }
   }
-  function up(e) { if (!stroke || e.pointerId !== stroke.id) return; const my = stroke; if (!my.on && !my.link && e.type === 'pointerup') { drew = true; if (wet <= 0) dry(); else { drop(my.x, my.y, 21, true); wet = Math.max(0, wet - DAB); sfx('dab'); } } if (my.touch) mouse.on = false; stroke = null; measure(); }
+  function up(e) { if (!stroke || e.pointerId !== stroke.id) return; const my = stroke; if (!my.on && e.type === 'pointerup') { drew = true; if (wet <= 0) dry(); else { drop(my.x, my.y, 21, true); wet = Math.max(0, wet - DAB); sfx('dab'); } } if (my.touch) mouse.on = false; stroke = null; measure(); }
   function finishDab() { if (!dab) return; const [x, y, w, h] = spot(dab.k); if (!dab.hit) { if (wet < DAB) wet = 1; wet -= DAB; inkOf(); lay(page(), [x + w / 2, y + h / 2, 21, 1 + Math.random() * 99, false]); sfx('dab'); } dab = null; measure(); }
   function turn(n) { // 시험지를 넘긴다. 앞으로도 뒤로도 갈 수 있다
     if (!(solving() || mode === 'look') || turning || n === at) return; finishDab(); const ahead = n > at, my = round, show = () => { at = n; draw(); $('#ex-q').focus({ preventScroll: true }); }; sfx('pass'); if (calm || !sheet.animate) return show();
@@ -209,7 +206,7 @@ export function createExam(root, { store, earn, onPlay, onLeave, card }) {
 
   addEventListener('keydown', e => {
     if (root.hidden) return; if (e.key === 'Escape') { if (mode === 'play') hold(); else if (mode === 'held' || mode === 'sure') go(); else if (mode === 'look') result(); else if (mode === 'end') toMenu(); else if (mode === 'menu') onLeave(); return; }
-    if (e.repeat) return; if (mode === 'play' && list[at] && /^[1-4]$/.test(e.key)) pick(e.key - 1); if ((mode === 'play' || mode === 'look') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { const n = at + (e.key === 'ArrowRight' ? 1 : -1); if (n >= 0 && n < exam.n + (mode === 'play')) turn(n); }
+    if (e.repeat) return; if (mode === 'play' && /^[1-4]$/.test(e.key)) pick(e.key - 1); if ((mode === 'play' || mode === 'look') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { const n = at + (e.key === 'ArrowRight' ? 1 : -1); if (n >= 0 && n < exam.n) turn(n); }
   });
 root.addEventListener('pointerdown', down); addEventListener('pointerup', up); addEventListener('pointercancel', up); root.addEventListener('click', e => { if (drew && e.detail) { drew = false; e.stopPropagation(); e.preventDefault(); } }, true); root.addEventListener('contextmenu', e => { if (mode === 'play') e.preventDefault(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) hold(); }); addEventListener('resize', () => { if (!root.hidden && mode !== 'menu') { fit(); place(); rest(tip); stroke = null; reflow(); } });
