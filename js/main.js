@@ -15,7 +15,7 @@ import { createFilm } from './film.js';
 import { createMusic, LOUD } from './music.js';
 import { recall, remember } from './keep.js';
 import { createBattle } from './battle.js';
-import { createOnline } from './online.js';
+import { createOnline } from './online.js'; import { createHallView } from './hall-view.js';
 import { openBig } from './big.js';
 import { createBuilder } from './builder.js';
 import { createCardRoom } from './cardroom.js';
@@ -285,7 +285,7 @@ $('packs').onclick = () => purse.gifts ? giveStart() : shelf(); $('other').oncli
 addEventListener('keydown', e => { if (document.body.classList.contains('pack') && lobby.pack && !document.querySelector('dialog[open]')) { if (e.key === 'ArrowLeft') lobby.pack.pass(-1); if (e.key === 'ArrowRight') lobby.pack.pass(1); } });
 
 /* 대전하기: 상대 고르기 → (비디오 화면, 그림 불러오기) → 덱 고르기 → 싸우기 */
-let myDeck = DECKS[0], level = 1, friendDeck = DECKS[1], aiDeck = null, duel = false, far = false, turnTo = 0; const battle = createBattle($('arena'), thumb, ready, () => { document.body.classList.remove('fighting'); lobby.setMode?.('ring'); lobby.fit?.(); filmCheck(); });
+let myDeck = DECKS[0], level = 1, friendDeck = DECKS[1], aiDeck = null, duel = false, far = false, turnTo = 0; const battle = createBattle($('arena'), thumb, ready, () => { document.body.classList.remove('fighting'); if (moving) return; if (webGame) { webGame = false; change('switch', () => { if (hv.hall.room && !hv.hall.room.match) { far = true; duel = false; document.body.classList.add('prep'); lineup(); lobby.setMode?.('battle'); } else { lobby.setMode?.('ring'); lobby.fit?.(); } }, () => hv.after()); return; } lobby.setMode?.('ring'); lobby.fit?.(); filmCheck(); });
 const builder = createBuilder({ have, owned, store, watch, pour, onBattle(id) { store.set('mydeck', id); $('battle').click(); } }); $('build').onclick = () => builder.open();
 // 싸울 수 있는 내 덱: 상자를 뜯어서 얻은 덱과 직접 만든 덱(사용자 결정). AI는 아무 덱이나 쓴다
 const mineOnly = d => !!d && !d.ai && (d.mine || opened[d.id] > 0), myDecks = () => decks().filter(d => mineOnly(d) && d.ok !== false);
@@ -297,9 +297,9 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !changing && !docum
 const boxArt = new Map(); const boxOf = d => boxArt.get(d.id); async function drawBoxes() { for (const d of decks()) { if (d.mine || boxArt.has(d.id)) continue; const a = await artOf(d); boxArt.set(d.id, a.view || a.front); await frame1(); } for (const d of builder.list()) { await ready(faceOf(d)); thumb(faceOf(d)); await frame1(); } }
 const copy = k => { const n = document.createElement('canvas'); n.width = k.width; n.height = k.height; n.getContext('2d').drawImage(k, 0, 0); return n; };
 function toPrep(two, net = false, then = () => {}) { duel = two; far = net; change('switch', () => { document.body.classList.remove('choose'); document.body.classList.add('prep'); lineup(); lobby.setMode?.('battle'); }, () => { $('prep-decks').querySelector('[aria-pressed=true]')?.focus({ preventScroll: true }); then(); }, { page: true, async wait() { await drawBoxes(); if (document.body.classList.contains('prep')) lineup(); } }); }
-$('vs-ai').onclick = () => toPrep(false); $('vs-man').onclick = () => toPrep(true); $('vs-net').onclick = () => { online.connect(); toPrep(false, true); };
+$('vs-ai').onclick = () => toPrep(false); $('vs-man').onclick = () => toPrep(true); $('vs-net').onclick = () => { if (hv) hv.hall.connect(); else online.connect(); toPrep(false, true); };
 function lineup() {
-  const all = decks(), ok = d => d && d.ok !== false, find = (k, or) => { const d = all.find(d => d.id === store.get(k)); return ok(d) ? d : or; }; const own = myDecks(); myDeck = find('mydeck', own[0]); if (!mineOnly(myDeck)) myDeck = own[0]; friendDeck = find('frienddeck', own[1] || own[0]); if (!mineOnly(friendDeck)) friendDeck = own[1] || own[0]; aiDeck = find('aideck', null); turnTo = 0; $('prep').classList.toggle('duel', duel); $('prep').classList.toggle('net', far); $('side-b').disabled = far; $('fight').textContent = far ? invite ? '친구 방에 들어가기' : '상대 찾기' : '결투 시작'; $('prep-t').textContent = far ? '온라인 결투' : duel ? '한 기기로 둘이' : 'AI와 결투'; $('friend').value = store.get('friend') || '';
+  const all = decks(), ok = d => d && d.ok !== false, find = (k, or) => { const d = all.find(d => d.id === store.get(k)); return ok(d) ? d : or; }; const own = myDecks(); myDeck = find('mydeck', own[0]); if (!mineOnly(myDeck)) myDeck = own[0]; friendDeck = find('frienddeck', own[1] || own[0]); if (!mineOnly(friendDeck)) friendDeck = own[1] || own[0]; aiDeck = find('aideck', null); turnTo = 0; $('prep').classList.toggle('duel', duel); $('prep').classList.toggle('net', far); $('side-b').disabled = far; $('fight').textContent = far ? invite ? '친구 방에 들어가기' : hv ? '이 덱으로 대전' : '상대 찾기' : '결투 시작'; $('prep-t').textContent = far ? '온라인 결투' : duel ? '한 기기로 둘이' : 'AI와 결투'; $('friend').value = store.get('friend') || '';
   const any = document.createElement('button'); any.className = 'any'; any.deck = null; any.innerHTML = '<span class="box3"><i>?</i></span><b>아무 덱이나</b><small>싸울 때마다 바뀌어요</small>'; any.onclick = () => { aiDeck = null; store.set('aideck', ''); marks(); }; // AI의 덱을 고를 때만 보인다
   $('prep-decks').replaceChildren(any, ...all.map(d => { // 덱 상자. 마우스를 올리면 돌아간다
     const b = document.createElement('button'), box = document.createElement('span'), t = document.createElement('b'), n = document.createElement('small'), a = boxOf(d); box.className = 'box3'; b.deck = d;
@@ -310,7 +310,7 @@ function lineup() {
 }
 function marks() { // 누가 어느 덱을 골랐는지
   const theirs = far ? undefined : duel ? friendDeck : aiDeck, them = far ? '상대' : duel ? foe() : 'AI', now = turnTo ? theirs : myDeck; $('prep-decks').firstChild.hidden = duel || !turnTo; for (const b of $('prep-decks').children) { if (b.deck) b.hidden = (duel || !turnTo) && !mineOnly(b.deck); b.setAttribute('aria-pressed', b.deck === now); b.dataset.who = [b.deck === myDeck && (duel ? nick : '내 덱'), b.deck === theirs && (duel || b.deck || turnTo) && them].filter(Boolean).join(', '); }
-  $('prep-m').textContent = far ? '내가 쓸 덱을 고르고 상대 찾기를 누르세요' : duel ? `${turnTo ? foe() : nick} 님이 쓸 덱을 내가 가진 덱에서 고르세요` : turnTo ? 'AI가 쓸 덱을 고르세요' : '내 덱을 고르세요. 새 덱은 덱 상자를 뜯거나 직접 만들어 얻어요'; for (const [id, who, d] of [['side-a', nick, myDeck], ['side-b', them, theirs]]) { $(id).querySelector('b').textContent = who; $(id).querySelector('small').textContent = d ? d.name : far ? '상대가 직접 골라요' : '아무 덱이나'; } $('side-a').setAttribute('aria-pressed', !turnTo); $('side-b').setAttribute('aria-pressed', !!turnTo);
+  $('prep-m').textContent = far ? hv ? '내가 쓸 덱을 고르고 이 덱으로 대전을 누르세요' : '내가 쓸 덱을 고르고 상대 찾기를 누르세요' : duel ? `${turnTo ? foe() : nick} 님이 쓸 덱을 내가 가진 덱에서 고르세요` : turnTo ? 'AI가 쓸 덱을 고르세요' : '내 덱을 고르세요. 새 덱은 덱 상자를 뜯거나 직접 만들어 얻어요'; for (const [id, who, d] of [['side-a', nick, myDeck], ['side-b', them, theirs]]) { $(id).querySelector('b').textContent = who; $(id).querySelector('small').textContent = d ? d.name : far ? '상대가 직접 골라요' : '아무 덱이나'; } $('side-a').setAttribute('aria-pressed', !turnTo); $('side-b').setAttribute('aria-pressed', !!turnTo);
 }
 $('side-a').onclick = () => { turnTo = 0; marks(); }; $('side-b').onclick = () => { turnTo = 1; marks(); if (!duel) $('prep-decks').scrollTop = 0; }; $('friend').oninput = () => { store.set('friend', $('friend').value.trim().slice(0, 8)); marks(); }; $('rules').onclick = () => $('rules-d').showModal();
 $('prep-back').onclick = () => change('switch', () => { document.body.classList.remove('prep'); lobby.setMode?.('ring'); lobby.fit?.(); }, () => $('battle').focus({ preventScroll: true }));
@@ -320,8 +320,9 @@ $('fight').onclick = () => {
   change('switch', () => { document.body.classList.remove('prep'); document.body.classList.add('fighting'); lobby.setMode?.('battle'); battle.start(mine, other, { level, name: nick, friend: duel ? foe() === nick ? foe() + ' 2' : foe() : '' }); }, undefined, { page: true, async wait() { await Promise.all(kinds.map(i => ready(CARDS[i]))); for (const i of kinds) { thumb(CARDS[i]); await frame1(); } } });
 }; window.battle = battle;
 // 두 기기로 하는 대전: 한 사람이 방을 만들고 다른 사람이 그 방을 누르면 시작한다
-const online = createOnline(CARDS.length), netSay = t => { $('net-m').textContent = t; };
+let hv = null, webGame = false, moving = false; const online = createOnline(CARDS.length), netSay = t => { $('net-m').textContent = t; };
 async function findFoe() {
+  if (hv) { if (!invite) return hv.menu(); const n = invite; dropInvite(); $('fight').textContent = '이 덱으로 대전'; return hv.enter(n, true); }
   const d = $('net-d'); $('net-l').replaceChildren(); $('net-new').hidden = true; netSay('연결하는 중이에요'); if (!d.open) d.showModal(); const ok = await online.connect(); if (!d.open) return;
   if (!ok) return netSay('지금 이 화면에서는 다른 기기와 이을 수 없어요. 두 기기 모두 Claude에 로그인하고 이 게임을 열었는지 확인해 주세요.'); if (invite) { const n = invite; dropInvite(); $('fight').textContent = '상대 찾기'; enterRoom(n, true); } else if (online.coded) codeRooms(); else openRooms();
 }
@@ -333,26 +334,21 @@ function openRooms(note = '') { // 지금 열려 있는 방
   };
 }
 // 초대 링크: 주소 끝의 #room=방 번호. 인터넷 사이트로 연 게임에만 있다
-const WEB = !!window.makeRoom && /^https?:$/.test(location.protocol), OTHER_GAME = WEB ? '두 사람의 게임 버전이 달라요. 두 사람 모두 새로고침한 다음 다시 해 보세요.' : '두 사람의 게임 파일이 달라요. 같은 파일로 열어 주세요.'; let invite = WEB && /^#room=(\d{4})$/.exec(location.hash)?.[1] || '', visit = 0;
+const WEB = !!window.makeRoom && /^https?:$/.test(location.protocol), OTHER_GAME = '두 사람의 게임 파일이 달라요. 같은 파일로 열어 주세요.'; let invite = WEB && /^#room=(\d{6})$/.exec(location.hash)?.[1] || '', visit = 0;
 const dropInvite = () => { invite = ''; if (location.hash) history.replaceState(null, '', location.pathname + location.search); document.body.classList.remove('invited'); $('start').textContent = '시작하기'; };
-async function sendInvite(n) { // 휴대폰은 메신저를 고르는 창을 띄우고, 안 되면 주소를 복사한다
-  const url = `${location.origin}${location.pathname}#room=${n}`, text = `${nick} 님이 역사 카드 배틀 결투에 초대했어요!`;
-  if (navigator.share && matchMedia('(pointer:coarse)').matches) try { return await navigator.share({ title: '역사 카드 배틀', text, url }); } catch (e) { if (e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(url); toast('초대 링크를 복사했어요. 친구에게 붙여 넣어 보내세요.'); } catch { const i = document.createElement('input'); i.className = 'link'; i.readOnly = true; i.value = url; i.setAttribute('aria-label', '초대 링크'); $('net-l').querySelector('.link')?.remove(); $('net-l').append(i); i.focus(); i.select(); toast('아래 주소를 길게 눌러 복사해 주세요.'); }
-}
 // 초대받은 사람은 저장 칸을 고르지 않고 바로 결투 준비로 간다. 덱이 없으면 선물 가운데 시작 덱부터 받는다
 function answer() {
   const used = Array.from({ length: SLOTS }, (_, n) => n + 1).filter(n => disk.get(`${n}.owned`) != null).sort((a, b) => (+disk.get(`${b}.at`) || 0) - (+disk.get(`${a}.at`) || 0))[0];
-  change('fade', () => { enter(used || 1); if (!myDecks().length) { const d = purse.deckNow(); opened[d.id] = (opened[d.id] || 0) + 1; store.set('decks', JSON.stringify(opened)); store.set('mydeck', d.id); purse.gain(have, allOf(d)); store.set('owned', JSON.stringify(have)); toast('시작 덱을 선물로 받았어요. 이 덱으로 결투해요!'); } }, () => { online.connect(); toPrep(false, true, () => { if (invite && myDecks().length === 1) findFoe(); }); });
+  change('fade', () => { enter(used || 1); if (!myDecks().length) { const d = purse.deckNow(); opened[d.id] = (opened[d.id] || 0) + 1; store.set('decks', JSON.stringify(opened)); store.set('mydeck', d.id); purse.gain(have, allOf(d)); store.set('owned', JSON.stringify(have)); toast('시작 덱을 선물로 받았어요. 이 덱으로 결투해요!'); } }, () => { hv.hall.connect(); toPrep(false, true, () => { if (invite && myDecks().length === 1) findFoe(); }); });
 }
 if (invite) { document.body.classList.add('invited'); $('start').textContent = '초대받은 결투 하기'; }
-addEventListener('hashchange', () => { if (WEB && /^#room=\d{4}$/.test(location.hash) && !document.body.matches('.fighting')) location.reload(); });
+addEventListener('hashchange', () => { if (WEB && /^#room=\d{6}$/.test(location.hash) && !document.body.matches('.fighting')) location.reload(); });
 const NET_FAIL = '연결하지 못했어요. 인터넷이 되는지 확인하고 다시 해 보세요. 학교나 회사 인터넷은 막혀 있을 수 있어요.';
 function codeRooms(note = '') { // HTML 파일로 할 때: 방 번호를 알려 주고 들어온다
   const room = online.coded, form = document.createElement('form'), box = document.createElement('input'), go = document.createElement('button'); netSay(note || '방을 만들거나, 상대가 알려 준 방 번호를 넣으세요.'); $('net-new').hidden = false; $('net-new').textContent = '방 만들기';
   form.className = 'code'; box.inputMode = 'numeric'; box.maxLength = 4; box.placeholder = '방 번호 4자리'; box.setAttribute('aria-label', '방 번호 4자리'); box.autocomplete = 'off'; go.textContent = '들어가기'; form.append(box, go); $('net-l').key = ''; $('net-l').replaceChildren(form);
   const wait = t => { $('net-l').replaceChildren(); $('net-new').textContent = '취소'; $('net-new').onclick = () => { online.stop(); codeRooms(); }; netSay(t); }, here = () => $('net-d').open && !$('net-d').started;
-  $('net-new').onclick = async () => { wait('방을 만드는 중이에요'); let n; try { n = await room.open(); } catch { if (here()) codeRooms(NET_FAIL); return; } if (!n || !here()) return; const b = document.createElement('b'); b.className = 'number'; b.textContent = n; $('net-l').replaceChildren(b); if (WEB) { const s = document.createElement('button'); s.type = 'button'; s.className = 'big send'; s.textContent = '초대 링크 보내기'; s.onclick = () => sendInvite(n); $('net-l').append(s); } netSay(WEB ? '친구에게 초대 링크를 보내세요. 친구가 들어올 때까지 이 화면을 열어 두세요. 친구가 방 번호를 넣어도 돼요.' : '상대에게 이 방 번호를 알려 주세요. 상대가 온라인 결투에서 번호를 넣으면 시작해요.'); meet(await online.host(nick, allOf(myDeck))); };
+  $('net-new').onclick = async () => { wait('방을 만드는 중이에요'); let n; try { n = await room.open(); } catch { if (here()) codeRooms(NET_FAIL); return; } if (!n || !here()) return; const b = document.createElement('b'); b.className = 'number'; b.textContent = n; $('net-l').replaceChildren(b); netSay('상대에게 이 방 번호를 알려 주세요. 상대가 온라인 결투에서 번호를 넣으면 시작해요.'); meet(await online.host(nick, allOf(myDeck))); };
   form.onsubmit = e => { e.preventDefault(); const n = box.value.replace(/\D/g, ''); if (n.length !== 4) return netSay('방 번호 네 자리를 넣어 주세요.'); enterRoom(n); };
 }
 const inNet = () => $('net-d').open && !$('net-d').started;
@@ -366,7 +362,17 @@ async function meet({ link, side, seed, name, deck }) {
   const mine = allOf(myDeck), us = side && name === nick ? nick + ' 2' : nick, them = !side && name === nick ? name + ' 2' : name, two = side ? [deck, mine] : [mine, deck], kinds = [...new Set([...mine, ...deck])]; $('net-d').started = true; $('net-d').close(); sfx(3); while (changing) await new Promise(r => setTimeout(r, 100));
   change('switch', () => { document.body.classList.remove('prep'); document.body.classList.add('fighting'); lobby.setMode?.('battle'); battle.start(...two, { name: side ? them : us, friend: side ? us : them, online: { link, side, seed } }); }, undefined, { page: true, async wait() { await Promise.all(kinds.map(i => ready(CARDS[i]))); for (const i of kinds) { thumb(CARDS[i]); await frame1(); } } });
 }
-$('net-d').addEventListener('close', () => { if (!$('net-d').started) online.stop(); $('net-d').started = false; });
+$('net-d').addEventListener('close', () => { if (hv) return; if (!$('net-d').started) online.stop(); $('net-d').started = false; });
+
+// 인터넷 사이트로 연 게임: 랜덤 대전, 방 대전, 비밀 대전(hall.js). 상대가 잡히면 어느 화면에 있든 대전으로 넘어간다
+if (WEB) hv = createHallView({ cards: CARDS.length, $, sfx, toast, nick: () => nick, deck: () => { if (!mineOnly(myDeck)) lineup(); return myDeck; }, decks: myDecks, listOf: allOf, setDeck(id) { store.set('mydeck', id); lineup(); }, home() { $('battle').focus({ preventScroll: true }); },
+  async begin({ link, side, seed, names, decks: two, match }) {
+    const kinds = [...new Set(two.flat())]; sfx(3); while (changing) await pause(100); if (link.status === 'gone' && !link.behind) { if (!match) hv.after(); return; }
+    change('switch', () => { clearAll(); webGame = true; document.body.classList.add('fighting'); lobby.setMode?.('battle'); battle.start(...two, { name: names[0], friend: names[1], online: { link, side: Math.max(0, side), seed, eye: side < 0, room: !match } }); }, undefined, { page: true, async wait() { await Promise.all(kinds.map(i => ready(CARDS[i]))); for (const i of kinds) { thumb(CARDS[i]); await frame1(); } } });
+  } }); window.hv = hv;
+function clearAll() { // 지금 열려 있는 화면을 모두 접는다
+  moving = true; const b = document.body.classList; try { if (b.contains('fighting')) battle.leave(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); if (b.contains('pack')) packEnd(); if (b.contains('shop')) unshop(); if (cardRoom?.live) cardRoom.leave(); if (b.contains('beat')) { shut(); market.close(); lobby.land?.(null); lobby.dive?.(0); } } catch (e) { console.error(e); } taking = false; b.remove('choose', 'prep', 'beat', 'trade', 'shop', 'pack', 'taken', 'back', 'beating', 'aiming'); moving = false;
+}
 
 // 숫자 5를 잇달아 세 번 누르면 모든 카드를 네 장씩 얻는다(덱에 넣을 수 있는 만큼)
 let fives = [];
@@ -460,8 +466,8 @@ function pickSlot(i, focus = true) { // i: 0~5, 빈 곳을 누르면 -1
   else slotText(`${d.n}번 칸은 비어 있어요`, ['새로 시작', () => play(i), 'go'], back);
   if (focus) $('slotgo').firstChild.focus({ preventScroll: true });
 }
-function toTitle() { document.body.classList.remove('slots', 'picked'); document.body.classList.add('title'); lobby.setMode?.('ring'); lobby.fit?.(); }
-function toSlots() { document.body.classList.remove('title'); document.body.classList.add('slots'); drawTapes(); lobby.setMode?.('slots'); pickSlot(-1); lobby.fit?.(); }
+function toTitle() { hv?.hall.queue(false); document.body.classList.remove('slots', 'picked'); document.body.classList.add('title'); lobby.setMode?.('ring'); lobby.fit?.(); }
+function toSlots() { hv?.hall.queue(false); document.body.classList.remove('title'); document.body.classList.add('slots'); drawTapes(); lobby.setMode?.('slots'); pickSlot(-1); lobby.fit?.(); }
 $('start').onclick = () => invite ? answer() : change('fade', toSlots, () => pickSlot(-1)); $('totitle').onclick = () => { $('me-d').close(); change('switch', toTitle, () => $('start').focus()); }; window.enterSlot = enter;
 addEventListener('keydown', e => { if (e.key === 'Escape' && picked && document.body.classList.contains('slots')) pickSlot(-1); });
 // 저장 파일: 여섯 칸의 기록을 파일로 받아 두었다가 다른 기기나 다른 파일에서 불러온다. HTML 파일로 묶은 게임에만 있다
@@ -482,7 +488,7 @@ function bring(raw) {
   t.textContent = '지금 이 게임의 기록이 모두 가져온 기록으로 바뀌어요. 되돌릴 수 없어요.'; $('save-sure').hidden = false; $('save-sure').onclick = () => { $('save-sure').hidden = true; slot = 0; for (let n = 1; n <= SLOTS; n++) for (const k of KEYS) disk.drop(`${n}.${k}`); for (const [k, v] of list) disk.set(k, v); t.textContent = ''; $('set-d').close(); toast('기록을 가져왔어요. 저장 칸을 고르세요.'); change('switch', toSlots, () => pickSlot(-1)); };
 }
 // 대전하다가 실수로 창을 닫거나 새로고침하면 한 번 묻는다
-addEventListener('beforeunload', e => { if (window.makeRoom && document.body.matches('.fighting') && battle.game && !$('over-b').open) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (window.makeRoom && document.body.matches('.fighting') && battle.game && !battle.eye && !$('over-b').open) e.preventDefault(); });
 // 기억 장치가 모자라 3D 그림이 멈추면 저절로 되살아나기를 기다리고, 안 되면 알려 준다
 $('stage').addEventListener('webglcontextlost', () => { const n = setTimeout(() => toast('그림을 그리는 장치가 멈췄어요. 기록은 남아 있으니 게임을 새로 열어 주세요.'), 5000); $('stage').addEventListener('webglcontextrestored', () => { clearTimeout(n); lobby.fit?.(); }, { once: true }); });
 // 시작 연출. 3D를 못 쓰는 컴퓨터에서는 바로 로비를 보여 준다

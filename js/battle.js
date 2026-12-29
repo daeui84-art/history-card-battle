@@ -20,7 +20,7 @@ class Quit extends Error { stop = true; } // stop: 고장이 아니라 일부러
 export function createBattle(root, thumb, ready, onLeave) {
   const $ = q => root.querySelector(q), pace = { ms: 1 }; let g = null, units = new Map(), chosen = null, ask = null, act = null, stops = new Set(), quit = false, round = 0, last = null, spread = false, dropped = false, moved = false, drag = null, first = null, known = null, enter = null, box = { w: 0, h: 0, rise: 20 }, busy = false, next = null, seen = 0;
   // V: 화면 아래쪽에 앉은 사람의 번호. 컴퓨터와 할 때는 언제나 0이고, 두 사람이 할 때는 차례마다 바뀐다. 화면 코드의 side는 0이 아래쪽(나), 1이 위쪽(상대)이다
-  let V = 0, duo = false, veil = false, net = null; const S = side => g.s[side ^ V], both2 = () => [S(0), S(1)]; // veil: 화면을 넘기기 전이라 손 카드를 가린다
+  let V = 0, duo = false, veil = false, net = null, eye = false; const S = side => g.s[side ^ V], both2 = () => [S(0), S(1)]; // veil: 화면을 넘기기 전이거나 구경하는 중이라 손 카드를 가린다. eye: 남의 대전을 구경하는 중
   const paint = (k, i) => { if (k.card === i) return; try { const t = thumb(CARDS[i]); k.width = t.width; k.height = t.height; k.getContext('2d').drawImage(t, 0, 0); k.card = i; } catch (e) { console.error(e); } }; // 그림 한 장을 못 그려도 판은 이어 간다
   const face = i => { const k = make('canvas'); paint(k, i); k.setAttribute('role', 'img'); k.setAttribute('aria-label', labelOf(CARDS[i])); return k; };
   // 멈추면 기다리던 것을 모두 끝낸다
@@ -29,7 +29,7 @@ export function createBattle(root, thumb, ready, onLeave) {
   // 꼭 골라야 하는 창. Esc나 휴대폰의 뒤로 가기를 거듭 누르면 브라우저가 창을 억지로 닫는데, 그러면 고를 방법이 없어 판이 멈추므로 다시 연다
   const must = d => { d.need = true; d.onclose = () => { if (d.need && !root.hidden) d.showModal(); }; open(d); };
   // 보여 주기만 하는 연출은 고장 나거나 너무 오래 걸려도 판을 멈추지 않는다
-  const extra = (fn, most) => async (...a) => { let n; try { await Promise.race([fn(...a), new Promise(f => { n = setTimeout(f, most); })]); } catch (e) { if (e.stop) throw e; console.error(e); } finally { clearTimeout(n); $('#coin').hidden = $('#reveal').hidden = true; } alive(); };
+  const extra = (fn, most) => async (...a) => { if (eye && pace.ms < .01) return alive(); let n; try { await Promise.race([fn(...a), new Promise(f => { n = setTimeout(f, most); })]); } catch (e) { if (e.stop) throw e; console.error(e); } finally { clearTimeout(n); $('#coin').hidden = $('#reveal').hidden = true; } alive(); };
 
   /* ---------- 판 ---------- */
   // 화면을 꽉 채우는 비스듬한 판. 위로 갈수록 좁아져 남는 두 모서리에 안내와 기술 단추를 둔다. 앞줄이 전투판 3칸, 뒷줄이 벤치 4칸, 옆에 덱과 트래시 칸이 있다. 상대 쪽은 위아래만 뒤집고, 덱과 트래시는 모두 오른쪽에 둔다
@@ -188,7 +188,7 @@ export function createBattle(root, thumb, ready, onLeave) {
     if (!cell) return { z: {} }; const card = u || (isBasic(i) ? g.newUnit(i) : !t ? null : isGrown(i) ? { ...t, stack: [...t.stack, i] } : isGear(i) ? { ...t, gear: i } : t); return { z: card ? g.zoneIf(side, n, card) : {}, el, card };
   }
   const peek = u => { if (look1 !== u) { look1 = u; marks(); } };
-  const mine = () => (!!act || busy) && g?.turn === V; // busy: 내가 시킨 일을 하는 중. 이때 끌어다 놓은 것은 next에 두었다가 이어서 한다
+  const mine = () => !eye && (!!act || busy) && g?.turn === V; // busy: 내가 시킨 일을 하는 중. 이때 끌어다 놓은 것은 next에 두었다가 이어서 한다
   const pickOne = () => { const m = S(0), l = row(m); if (!l.includes(chosen)) chosen = l.find(u => g.canAttack(m, u)) || l[0] || null; return chosen; };
   const usableCard = i => g.canPlace(i) || g.growable(i).length > 0 || isTool(i) && g.canUse(i) || g.gearable(i).length > 0 || i === ENERGY && g.canAttach;
   // 손에 든 카드는 화면 왼쪽 끝에 살짝 나와 있고, 누르면 가운데에 크게 펼쳐진다
@@ -278,7 +278,7 @@ export function createBattle(root, thumb, ready, onLeave) {
     try { await until(done => { $('#pass-ok').onclick = () => done(); }); V = who; veil = false; chosen = armed = known = enter = null; spread = false; for (const e of units.values()) e.off(); units = new Map(); $('#hand').replaceChildren(); dropped = true; measure(); dropped = false; } finally { p.hidden = true; }
   }
   async function chooseFirst(who = 0) {
-    if (net && who !== V) { say(`${g.s[who].name} 님이 첫 카드를 고르고 있어요`); const [i, k] = await hear('first'); if (!g.s[who].hand.includes(i) || !isBasic(i) || !(k >= 0 && k < LINE)) apart(); return [i, k]; }
+    if (net && (eye || who !== V)) { say(`${g.s[who].name} 님이 첫 카드를 고르고 있어요`); const [i, k] = await hear(who, 'first'); if (!g.s[who].hand.includes(i) || !isBasic(i) || !(k >= 0 && k < LINE)) apart(); return [i, k]; }
     if (duo) await handOver(who, '첫 카드를 고를 거예요. 상대는 화면을 보지 마세요'); // 첫 카드도 손에서 끌어서 앞줄에 놓는다
     say('왼쪽의 인물 카드를 앞줄 빈칸으로 끌어다 놓으세요. 첫 카드예요'); try { const got = await until(done => { first = done; draw(); }); net?.link.send(['first', ...got]); return got; } finally { first = null; if (duo) { veil = true; draw(); } }
   }
@@ -356,24 +356,26 @@ export function createBattle(root, thumb, ready, onLeave) {
   const DEEDS = ['place', 'advance', 'step', 'grow', 'attach', 'equip', 'use', 'retreat', 'attack', 'perform'], seat1 = u => { for (const [n, s] of g.s.entries()) { const f = s.field.indexOf(u), b = s.back.indexOf(u); if (f >= 0) return { s: n, f }; if (b >= 0) return { s: n, b }; } return null; }, unitAt = p => { const s = g.s[p.s]; return (p.f != null ? s?.field[p.f] : s?.back[p.b]) || apart(); };
   const mark = () => { let h = 7; for (const c of JSON.stringify([g.n, g.turn, ...g.s.map(s => [s.deck, s.hand, s.trash, s.points, ...[...s.field, ...s.back].map(u => u && [u.stack, u.hurt, u.en, u.gear, u.sleep])])])) h = h * 31 + c.charCodeAt(0) | 0; return h; }; // 두 판이 같은지 견주는 수
   const apart = () => { throw new Error('두 기기의 판이 달라졌어요'); };
-  async function hear(...kinds) { const m = await until(done => net.link.take(done)); if (!Array.isArray(m) || !kinds.includes(m[0])) apart(); return m.slice(1); }
+  async function hear(who, ...kinds) { // who번 사람이 한 일을 기다린다. 늦게 구경하러 왔으면 밀린 장면을 빠르게 넘긴다
+    if (eye) { const late = net.link.behind > 3; pace.ms = late ? .001 : 1; $('#net').hidden = !late; if (late) $('#net').textContent = '지금 장면까지 빠르게 따라가는 중이에요'; else status(net.link.status); }
+    const m = await until(done => net.link.take(done, who)); if (!Array.isArray(m) || !kinds.includes(m[0])) apart(); return m.slice(1); }
   function wire(game) {
-    let deep = 0; net.acted = false; const mineSide = s => game.s.indexOf(s) === V;
-    for (const name of DEEDS) { const old = game[name].bind(game); game[name] = async (...a) => { const top = !deep && game.turn === V; if (top) net.link.send(['do', mark(), name, a.map(x => x && typeof x === 'object' ? seat1(x) : x ?? null)]); deep++; try { const out = await old(...a); if (top) net.acted = out === true; return out; } finally { deep--; } }; }
+    let deep = 0; net.acted = false; const mineSide = s => !eye && game.s.indexOf(s) === V;
+    for (const name of DEEDS) { const old = game[name].bind(game); game[name] = async (...a) => { const top = !deep && !eye && game.turn === V; if (top) net.link.send(['do', mark(), name, a.map(x => x && typeof x === 'object' ? seat1(x) : x ?? null)]); deep++; try { const out = await old(...a); if (top) net.acted = out === true; return out; } finally { deep--; } }; }
     const ask2 = (old, kind) => async (side, list, title, n = 1, ...more) => {
       n = Math.min(n, list.length); if (!n || kind === 'unit' && list.length <= n) return old(side, list, title, n, ...more);
       if (mineSide(side)) { const got = await old(side, list, title, n, ...more); net.link.send([kind, ...got.map(x => list.indexOf(x))]); return got; }
-      const was = $('#say').textContent; say(`${side.name} 님이 고르고 있어요`); const got = await hear(kind); say(was); if (got.length !== n || got.some(k => list[k] === undefined)) apart(); return got.map(k => list[k]); };
+      const was = $('#say').textContent; say(`${side.name} 님이 고르고 있어요`); const got = await hear(game.s.indexOf(side), kind); say(was); if (got.length !== n || got.some(k => list[k] === undefined)) apart(); return got.map(k => list[k]); };
     game.pick = ask2(game.pick.bind(game), 'pick'); game.pickUnit = ask2(game.pickUnit.bind(game), 'unit'); const show = game.show.bind(game); game.show = async (side, ...a) => { if (mineSide(side)) return show(side, ...a); };
   }
   async function follow(game) { // 상대의 차례: 상대가 한 일을 받아 그대로 한다
     for (;;) {
-      const [h, name, a] = await hear('do'); if (h !== mark()) apart(); if (name === 'end') return; if (!DEEDS.includes(name) || !Array.isArray(a)) apart(); const l = a.map(x => x && typeof x === 'object' ? unitAt(x) : x);
+      const [h, name, a] = await hear(game.turn, 'do'); if (h !== mark()) apart(); if (name === 'end') return; if (!DEEDS.includes(name) || !Array.isArray(a)) apart(); const l = a.map(x => x && typeof x === 'object' ? unitAt(x) : x);
       if (name === 'attack' && game.usable(game.me, l[0], l[1]) && l[2]) await reveal(l[1], l[0], l[2]); if (await game[name](...l) === true) return; await beat(0);
     }
   }
   async function human(game) {
-    if (net && game.turn !== V) return follow(game); // 사람의 차례: 공격하거나 차례를 마칠 때까지 하나씩 받아서 한다
+    if (net && (eye || game.turn !== V)) return follow(game); // 사람의 차례: 공격하거나 차례를 마칠 때까지 하나씩 받아서 한다
     next = null; try {
       for (;;) {
         let fn = next; next = null; if (!fn) { busy = false; fn = await until(done => { act = done; show1(draw)(); if (!game.guided) { game.guided = true; armed = null; say(hintNow = '카드는 끌어서 놓고 옮겨요. 기술을 상대 카드에 끌어다 놓으면 공격해요'); } }); } act = null; busy = true; if (net) net.acted = false; let out;
@@ -441,30 +443,31 @@ export function createBattle(root, thumb, ready, onLeave) {
   }
 
   const show1 = fn => (...a) => { try { return fn(...a); } catch (e) { if (e.stop) throw e; console.error(e); } };
-  const ui = { guard, reveal: extra(reveal, 6000), pick: pickCards, first: chooseFirst, draw: extra((side, l) => drawCards(side ^ V, l), 6000), mix: extra(side => mix(side ^ V), 5000), pickUnit: (l, t, n) => chooseUnit(l, t, n), show: lookCards, coin: extra(coin, 6000), fx: show1(fx), say, beat, async turn(who) { if (duo) { await handOver(who, '상대는 화면을 보지 마세요'); banner(`${g.s[who].name} 차례`); return say(`${g.s[who].name} 차례예요`); } banner(who ^ V ? '상대 차례' : '내 차례'); if (who === V) say('내 차례예요'); else if (net) say(`${g.s[who].name} 님의 차례예요. 카드를 내는 동안 기다려 주세요`); } };
+  const ui = { guard, reveal: extra(reveal, 6000), pick: pickCards, first: chooseFirst, draw: extra((side, l) => drawCards(side ^ V, l), 6000), mix: extra(side => mix(side ^ V), 5000), pickUnit: (l, t, n) => chooseUnit(l, t, n), show: lookCards, coin: extra(coin, 6000), fx: show1(fx), say, beat, async turn(who) { if (duo) { await handOver(who, '상대는 화면을 보지 마세요'); banner(`${g.s[who].name} 차례`); return say(`${g.s[who].name} 차례예요`); } banner(eye ? `${g.s[who].name} 차례` : who ^ V ? '상대 차례' : '내 차례'); if (eye) say(`${g.s[who].name} 님의 차례예요`); else if (who === V) say('내 차례예요'); else if (net) say(`${g.s[who].name} 님의 차례예요. 카드를 내는 동안 기다려 주세요`); } };
   const over = (title, text, won, again = true, pay = false) => { // pay: 한 사람이 끝까지 겨룬 판이면 엽전을 받는다
-    $('#over-p').hidden = true; if (pay) root.dispatchEvent(new CustomEvent('pay', { detail: { won, net: !!net } })); $('#over-b').className = won ? 'win' : 'lose'; { const best = [...dealt].filter(([u]) => duo || all(S(0)).includes(u) || mineOnce.has(u)).sort((a, b) => b[1] - a[1])[0], b = $('#over-c'); b.hidden = !best; if (best) b.replaceChildren(face(best[0].stack.at(-1)), make('small', '', `가장 많이 때린 카드 ${topOf(best[0]).name}`)); } $('#over-t').textContent = title; $('#over-m').textContent = text; $('#again').hidden = !again; $('#again').disabled = false; sfx(won ? 4 : 1); root.dispatchEvent(new CustomEvent('result', { detail: won })); must($('#over-b')); if (won) fest.party(); };
+    $('#over-p').hidden = true; if (pay) root.dispatchEvent(new CustomEvent('pay', { detail: { won, net: !!net } })); $('#over-b').className = won ? 'win' : 'lose'; { const best = [...dealt].filter(([u]) => duo || eye || all(S(0)).includes(u) || mineOnce.has(u)).sort((a, b) => b[1] - a[1])[0], b = $('#over-c'); b.hidden = !best; if (best) b.replaceChildren(face(best[0].stack.at(-1)), make('small', '', `가장 많이 때린 카드 ${topOf(best[0]).name}`)); } $('#over-t').textContent = title; $('#over-m').textContent = text; $('#again').hidden = !again; $('#again').disabled = false; sfx(won ? 4 : 1); root.dispatchEvent(new CustomEvent('result', { detail: won })); must($('#over-b')); if (won) fest.party(); };
   // friend: 같은 기기에서 함께 하는 사람 이름. 없으면 컴퓨터와 한다. online: 두 기기로 할 때 { link, side, seed }. side는 내 번호이고 a, b는 0번과 1번의 덱
   async function start(a, b, { level = 1, name = '나', friend = '', online = null } = {}) {
-    root.dispatchEvent(new Event('fight')); last = [a, b, { level, name, friend, online }]; quit = false; net = online; V = net ? net.side : 0; duo = !!friend && !net; veil = duo; $('#pass').hidden = true; const id = ++round; for (const e of units.values()) e.off(); units = new Map(); chosen = armed = threat = first = known = enter = null; hitter = null; dealt = new Map(); mineOnce = new Set(); act = ask = next = null; busy = false; sparks.stop(); fest.stop(); spread = false; $('#hand').replaceChildren(); $('#acts').replaceChildren(); $('#net').hidden = true; close($('#over-b')); root.hidden = false; g = null; say('카드를 꺼내는 중이에요');
+    root.dispatchEvent(new Event('fight')); last = [a, b, { level, name, friend, online }]; quit = false; net = online; V = net ? net.side : 0; duo = !!friend && !net; eye = !!net?.eye; veil = duo || eye; if (eye) pace.ms = 1; root.classList.toggle('eye', eye); $('#over-home').textContent = net?.room ? '방으로' : '로비로'; $('#quit').textContent = eye ? '관전 그만' : '그만두기'; $('#quit-t').textContent = eye ? '구경을 그만둘까요?' : '대전을 그만둘까요?'; $('#quit-b p').textContent = eye ? '방에는 그대로 남아요.' : net ? '내가 진 것이 돼요.' : '지금 판은 저장되지 않아요.'; $('#pass').hidden = true; const id = ++round; for (const e of units.values()) e.off(); units = new Map(); chosen = armed = threat = first = known = enter = null; hitter = null; dealt = new Map(); mineOnce = new Set(); act = ask = next = null; busy = false; sparks.stop(); fest.stop(); spread = false; $('#hand').replaceChildren(); $('#acts').replaceChildren(); $('#net').hidden = true; close($('#over-b')); root.hidden = false; g = null; say('카드를 꺼내는 중이에요');
     if (net) { wake(); net.over = false; net.link.onstatus = status; status(net.link.status); if (quit) return; }
     const list = d => Array.isArray(d) ? d : allOf(d), kinds = [...new Set([...list(a), ...list(b)])]; await Promise.race([Promise.all(kinds.map(i => ready(CARDS[i]).catch(() => {}))), sleep(9000)]); if (quit || id !== round) return;
     const game = new Game([list(a), list(b)], [name, friend || `컴퓨터 · ${b.name}`], ui, { level, bots: duo || net ? [] : [1], ...(!duo && !net && { luck: [, UNLUCKY] }), ...(net && { random: seeded(net.seed) }) }); g = game; if (net) wire(game); measure();
     try {
-      const won = await game.play(human), me = won === V, who = /^\d/.test(game.why); if (net) net.over = true; draw();
-      over(duo ? `${game.s[won].name} 승리!` : me ? '이겼어요!' : '졌어요', `${who ? (duo || net && !me ? `${game.s[won].name}: ` : me ? '내가 ' : '컴퓨터가 ') : ''}${game.why}. ${duo ? `${game.s[won].points} 대 ${game.s[1 - won].points}` : `${S(0).points} 대 ${S(1).points}`}`, duo || me, net?.link.status !== 'gone', !duo);
-    } catch (e) { if (!(e instanceof Quit)) { if (net && !quit) { net.over = true; net.link.close(); over('대전이 멈췄어요', '두 기기의 판이 달라져서 이어 갈 수 없어요. 방을 다시 만들어 주세요', false, false); } else if (!quit) over('대전에 문제가 생겼어요', '이 판은 이어 갈 수 없어요. 한 판 더를 누르면 바로 새로 시작해요', false); console.error(e); } }
+      const won = await game.play(human), me = won === V, who = /^\d/.test(game.why); if (net) { net.over = true; net.link.done?.(); } draw();
+      if (eye) { pace.ms = 1; return over(`${game.s[won].name} 승리!`, `${who ? `${game.s[won].name}: ` : ''}${game.why}. ${game.s[won].points} 대 ${game.s[1 - won].points}`, true, false); }
+      over(duo ? `${game.s[won].name} 승리!` : me ? '이겼어요!' : '졌어요', `${who ? (duo || net && !me ? `${game.s[won].name}: ` : me ? '내가 ' : '컴퓨터가 ') : ''}${game.why}. ${duo ? `${game.s[won].points} 대 ${game.s[1 - won].points}` : `${S(0).points} 대 ${S(1).points}`}`, duo || me, !net?.room && net?.link.status !== 'gone', !duo);
+    } catch (e) { if (!(e instanceof Quit)) { if (net && !quit) { net.over = true; net.link.close(); over('대전이 멈췄어요', net.room ? '두 기기의 판이 달라져서 이어 갈 수 없어요. 방으로 돌아가 다시 시작해 주세요' : '두 기기의 판이 달라져서 이어 갈 수 없어요. 방을 다시 만들어 주세요', false, false); } else if (!quit) over('대전에 문제가 생겼어요', '이 판은 이어 갈 수 없어요. 한 판 더를 누르면 바로 새로 시작해요', false); console.error(e); } }
   }
   // 두 기기로 하는 동안 휴대폰 화면이 저절로 꺼져 연결이 끊기지 않게 한다
   let lamp = null; async function wake() { try { if (net && !document.hidden && (!lamp || lamp.released)) lamp = await navigator.wakeLock?.request('screen'); if (!net) lamp?.release(); } catch {} } document.addEventListener('visibilitychange', () => { if (net) wake(); });
   function status(s) { // 상대와 이어져 있는지 알려 준다
-    if (!net) return; const b = $('#net'), T = { off: '인터넷이 끊겼어요. 다시 이어지기를 기다려요', lost: '상대의 연결이 끊겼어요. 돌아오기를 기다려요' }; b.hidden = !T[s]; b.textContent = T[s] || ''; if (s !== 'gone') return;
-    if (net.over) { $('#again').hidden = true; $('#over-m').textContent += ' 상대가 방을 나갔어요.'; return; } net.over = quit = true; for (const f of [...stops]) f(); stops.clear(); act = ask = first = null; root.querySelectorAll('dialog').forEach(d => close(d)); over('이겼어요!', '상대가 대전을 그만두었어요', true, false, true);
+    if (!net) return; const b = $('#net'), T = { off: '인터넷이 끊겼어요. 다시 이어지기를 기다려요', lost: '상대의 연결이 끊겼어요. 돌아오기를 기다려요', cut: '방과 연결이 끊겼어요. 다시 잇는 중이에요' }; b.hidden = !T[s]; b.textContent = T[s] || ''; if (s !== 'gone') return;
+    if (net.over) { $('#again').hidden = true; $('#over-m').textContent += eye || net.link.why === 'room' ? '' : ' 상대가 방을 나갔어요.'; return; } net.over = quit = true; for (const f of [...stops]) f(); stops.clear(); act = ask = first = null; root.querySelectorAll('dialog').forEach(d => close(d)); { pace.ms = 1; const { why, lose } = net.link; if (why === 'room') over('대전이 끝났어요', '방이 닫혀서 이 판은 여기까지예요', false, false); else if (eye) over(g?.s[1 - lose] ? `${g.s[1 - lose].name} 승리!` : '대전이 끝났어요', '상대가 대전을 그만두었어요', true, false); else over('이겼어요!', '상대가 대전을 그만두었어요', true, false, true); }
   }
   async function again() { // 두 기기로 할 때는 둘 다 눌러야 다시 시작한다
     if (!net) return start(...last); const m = net, id = round, n = Math.floor(Math.random() * 2 ** 31); $('#again').disabled = true; $('#over-m').textContent = '상대도 한 판 더를 누르면 시작해요'; m.link.send(['again', n]); const [, k] = await new Promise(f => m.link.take(f)); if (id !== round || net !== m || root.hidden) return; m.seed = n ^ k; start(...last);
   }
-  function leave() { quit = true; if (net) { const l = net.link; net.over = true; net = null; l.close(); lamp?.release().catch(() => {}); lamp = null; } for (const s of [...stops]) s(); stops.clear(); act = ask = first = next = null; busy = false; root.querySelectorAll('dialog').forEach(d => close(d)); g = null; root.hidden = true; onLeave?.(); }
+  function leave() { quit = true; if (eye) pace.ms = 1; eye = false; if (net) { const l = net.link; net.over = true; net = null; l.close(); lamp?.release().catch(() => {}); lamp = null; } for (const s of [...stops]) s(); stops.clear(); act = ask = first = next = null; busy = false; root.querySelectorAll('dialog').forEach(d => close(d)); g = null; root.hidden = true; onLeave?.(); }
   const back = drawBack(); root.querySelectorAll('.seat[data-k=deck] canvas').forEach(k => { k.width = 240; k.height = 336; k.getContext('2d').drawImage(back, 0, 0, 240, 336); });
   $('#peek').onclick = () => unfold(true); $('#fold').onclick = () => unfold(false); addEventListener('keydown', e => { if (e.key === 'Escape' && spread && !root.querySelector('dialog[open]')) unfold(false); });
   $('#power').onclick = () => go(feed);
@@ -473,5 +476,5 @@ export function createBattle(root, thumb, ready, onLeave) {
   $('#card-b').addEventListener('click', e => { if (['card-b', 'card-w', 'viewroom', 'hang'].includes(e.target.id) || e.target.closest('.close')) putDown(); }); $('#card-b').addEventListener('cancel', e => { e.preventDefault(); putDown(); }); $('#card-b').addEventListener('close', returnCard); tilting($('#viewcard'));
   $('#over-b').addEventListener('cancel', e => e.preventDefault()); new ResizeObserver(() => { if (!root.hidden) measure(); }).observe($('#field'));
   return { start, leave, pace, run: go, put: v => first?.(v), // run과 put은 검사할 때만 쓴다
-    get game() { return g; }, get side() { return V; }, get waiting() { return !!act; }, get asking() { return ask; }, fx, get penny() { return mint(); }, get placing() { return !!first; } };
+    get game() { return g; }, get side() { return V; }, get eye() { return eye; }, get waiting() { return !!act; }, get asking() { return ask; }, fx, get penny() { return mint(); }, get placing() { return !!first; } };
 }

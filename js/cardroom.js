@@ -51,7 +51,7 @@ export function createCardRoom(lobby, { have, best, faceCard, setFace, thumb, qu
   addEventListener('resize', fit); $('stage').addEventListener('wheel', e => { if (live && at < 0) lobby.room.scroll(e.deltaY * (e.deltaMode === 1 ? 36 : 1)); }, { passive: true });
   addEventListener('keydown', e => { if (!live || document.querySelector('dialog[open]') || e.target.closest?.('input,select')) return; if (e.key === 'Escape') return at >= 0 ? close(true) : leave(); const roll = { ArrowDown: 160, ArrowUp: -160, PageDown: 520, PageUp: -520, Home: -1e6, End: 1e6 }[e.key]; if (at < 0) { if (roll) { e.preventDefault(); lobby.room.scroll(roll); } return; } const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key], to = at + d; if (d && to >= 0 && to < list.length) { lobby.room.see(to); open(to); } });
   return {
-    get live() { return live; }, refresh() { if (live) refresh(true); }, tap(n) { if (n === 'hero') lobby.room.flip(); else if (at >= 0) close(); else if (n >= 0) open(n); },
+    get live() { return live; }, leave, refresh() { if (live) refresh(true); }, tap(n) { if (n === 'hero') lobby.room.flip(); else if (at >= 0) close(); else if (n >= 0) open(n); },
     open() { live = true; tab = 'all'; era = ''; at = -1; $('r-find').value = ''; document.body.classList.remove('picked'); document.body.classList.add('room'); lobby.setMode('room'); refresh(); fit(); setTimeout(() => $('r-home').focus({ preventScroll: true }), 900); }
   };
 }
