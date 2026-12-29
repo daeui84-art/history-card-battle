@@ -27,7 +27,7 @@ button{cursor:pointer;border:0;min-height:44px;touch-action:manipulation}
 #filmrow{display:flex;align-items:center;gap:12px;min-height:44px;margin:14px 0 0;cursor:pointer}#filmrow input{flex:none;width:28px;height:28px;min-height:0;accent-color:var(--red)}
 #vhs{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
 header,nav,#caption{transition:opacity .7s,visibility .7s}.intro header,.intro nav,.intro #caption{opacity:0;visibility:hidden}
-.intro{background:#fff}.intro #stage{pointer-events:none}
+.intro{background:#fff}#sky{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}.intro #sky{display:none}#tint{position:fixed;left:12px;right:12px;top:12px;margin:auto;max-width:520px;z-index:60;background:#2a1f18;color:#fff;border-radius:20px;padding:16px 18px;box-shadow:0 10px 30px #0008}#tint[hidden],.intro #tint{display:none}#tint p{margin:0 0 10px;font-size:18px}#tint .two{display:flex;gap:10px;margin:0 0 12px}#tint .two>*{flex:1;height:44px;min-width:0;border-radius:10px;border:2px solid #8a7a6a}#tint .two i{background:#f1e9dc}#tint .row{display:flex;flex-wrap:wrap;gap:10px}#tint .row>*{flex:1 1 150px;display:grid;place-items:center;min-height:48px;border-radius:14px;font-size:19px;color:#fff;background:#6d5c50;text-decoration:none;text-align:center;padding:4px 10px}#tint .go{background:#86593f}.intro #stage{pointer-events:none}
 #packui{position:fixed;left:16px;right:16px;bottom:20px;display:none;justify-items:center;gap:10px;text-align:center}.pack #packui{display:grid}
 .pack header,.pack nav,.pack #caption,.title header,.title nav,.title #caption{opacity:0;visibility:hidden}
 #title{position:fixed;inset:0;display:none;flex-direction:column;justify-content:space-between;align-items:center;padding:max(26px,5vh) 16px max(34px,7vh);pointer-events:none;transition:opacity .7s,visibility .7s}.title #title{display:flex}.intro #title{opacity:0;visibility:hidden}
@@ -174,9 +174,20 @@ details{margin:18px 0 0;font-size:18px}summary{cursor:pointer;min-height:44px;di
 #beat #bt-tell:not(:empty){position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));top:auto;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);margin:0;padding:10px 20px;border-radius:18px;background:#2a1b13f2;color:#fff6e4;z-index:5;text-align:center}#beat .g-list .shut{filter:saturate(.45) brightness(.8)}#beat .g-list .shut:disabled{cursor:default;transform:none;opacity:1}#beat .g-list .shut .st,#beat .g-list .shut .won~*{display:none}#beat .g-list .shut .won{grid-column:1/-1}</style>
 </head>
 <body class="intro title">
+<canvas id="sky" width="4" height="512" aria-hidden="true"></canvas>
 <canvas id="stage" aria-label="카드 다섯 장이 놓인 3D 무대. 카드를 끌면 돌아가고 누르면 뒤집힙니다."></canvas><div id="plain"></div>
 <canvas id="film" aria-hidden="true"></canvas><div id="edge"></div>
 <canvas id="vhs" aria-hidden="true"></canvas>
+<div id="tint" role="status" hidden><p>아래 두 네모의 색이 다르면, 삼성 인터넷의 다크 모드가 게임 색을 바꾸고 있어요. 크롬에서는 원래 색으로 보여요.</p><div class="two" aria-hidden="true"><canvas width="8" height="8"></canvas><i></i></div><div class="row"><a class="go">크롬으로 열기</a><button>닫기</button></div></div>
+<script>
+// 하늘은 그림판에 그린다. 삼성 인터넷의 다크 모드는 color-scheme을 따르지 않고 바탕색과 글자를 바꾸지만 그림판은 건드리지 않는다.
+{const k=document.querySelector('#sky'),g=k.getContext('2d'),f=g.createLinearGradient(0,0,0,512);[[0,'#897e74'],[.48,'#b8ada1'],[.82,'#dcd2c5'],[1,'#cbbba8']].forEach(s=>f.addColorStop(...s));g.fillStyle=f;g.fillRect(0,0,4,512);
+// 그런 일이 있는지 코드로는 알 수 없어서, 그림판의 색과 바탕색을 나란히 보여 주고 직접 견주게 한다.
+const t=document.querySelector('#tint'),c=t.querySelector('canvas').getContext('2d'),a=t.querySelector('a');c.fillStyle='#f1e9dc';c.fillRect(0,0,8,8);let seen;try{seen=localStorage['cardgame.tint']}catch{}
+if(/SamsungBrowser/.test(navigator.userAgent)&&!seen)t.hidden=false;
+if(/github\.io$/.test(location.hostname))a.href='intent://'+location.host+location.pathname+location.search+location.hash+'#Intent;scheme=https;package=com.android.chrome;end';else a.remove();
+t.querySelector('button').onclick=()=>{t.hidden=true;try{localStorage['cardgame.tint']='1'}catch{}}}
+</script>
 <div id="wait">불러오는 중</div>
 <section id="title"><strong role="heading" aria-level="1">역사 카드 배틀</strong><button id="start">시작하기</button></section>
 <section id="slotui" aria-label="저장 칸"><div id="slots"></div><div id="slotmsg" role="status"></div><div id="slotgo"></div></section>
