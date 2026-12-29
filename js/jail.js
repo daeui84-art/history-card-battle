@@ -5,7 +5,7 @@ import { logOf } from './beat.js';
 import * as J from './jail-rules.js';
 import { icon, person } from './jail-draw.js';
 
-const TAU = Math.PI * 2, INK = '#2a1b13', clamp = (x, a, b) => Math.min(b, Math.max(a, x)), FIND = 10, OUT = { id: 'out', pay: [60, 110, 160] }, EXTRA = { id: 'extra', pay: [60, 60, 60] }, LIMITS = [8, 24]; // FIND: 새 죽음을 찾을 때 한 번 받는 엽전, LIMITS: 별 셋과 별 둘을 받는 죽은 횟수
+const TAU = Math.PI * 2, INK = '#2a1b13', clamp = (x, a, b) => Math.min(b, Math.max(a, x)), FIND = 10, OUT = { id: 'out', pay: [60, 110, 160] }, EXTRA = { id: 'extra', pay: [60, 60, 60] }; // FIND: 새 죽음을 찾을 때 한 번 받는 엽전
 const { DEATHS, MAIN } = J, kinds = Object.keys(DEATHS);
 export function createJail(root, { store, earn, onPlay, onLeave }) {
   const $ = q => root.querySelector(q), canvas = $('.g-c'), c = canvas.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, fx = createSparks($('.g-fx'), { calm }), log = logOf(store, 'jail');
@@ -25,15 +25,15 @@ export function createJail(root, { store, earn, onPlay, onLeave }) {
   function begin(n) {
     who = { name: $('#jl-name').value.trim() || '박첨지', crime: $('#jl-crime').value.trim() || '방귀 크게 뀌기' }; store.set('jailwho', JSON.stringify(who)); const at = get('jailat', null); deaths = n === MAIN ? 0 : at?.deaths || 0; root.classList.add('playing'); onPlay(true); enter(n === MAIN ? MAIN : clamp(at?.n | 0, 0, MAIN - 1)); fit(); last = 0; sound('next'); loop();
   }
-  const save = () => s.n < MAIN && store.set('jailat', JSON.stringify({ n: s.n, deaths }));
+  const save = () => s.n < MAIN && store.set('jailat', JSON.stringify({ n: s.dead ? 0 : s.n, deaths })); // 살아서 나간 방까지만 이어서 할 수 있다
   function die() {
     mode = 'dying'; root.classList.remove('hooked'); gone = .001; deaths++; const f = s.dead; shake = 14; sound({ fall: 'slide', pit: 'slide', river: 'splash', pot: 'splash', shot: 'shot', bullet: 'bang', burst: 'boom', dog: 'bark' }[f] || 'thud'); sound('fail'); burst(s.x, s.y, 9, 'star'); if (f === 'shot') white = 1; if (f === 'seen') { const g = s.room.hz.filter(h => h.k === 'watch').map(h => J.walker(h, s.t)).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0]; rays.push({ x0: g.x, y0: g.y, x1: s.x, y1: s.y, life: .35 }); sound('bang'); } save(); hud(); tell('');
-    const l = found(), fresh = !l.includes(f); if (fresh) { l.push(f); store.set('jaildeaths', JSON.stringify(l)); earn(FIND); } $('#jl-f-t').textContent = DEATHS[f][0]; $('#jl-f-m').textContent = DEATHS[f][1]; $('#jl-f-p').textContent = fresh ? `새로운 죽음을 찾아 엽전 ${FIND}냥을 받았어요 (${l.length}/${kinds.length})` : ''; $('#jl-f-p').hidden = !fresh;
+    const l = found(), fresh = !l.includes(f); if (fresh) { l.push(f); store.set('jaildeaths', JSON.stringify(l)); earn(FIND); } $('#jl-f-t').textContent = DEATHS[f][0]; $('#jl-f-m').textContent = DEATHS[f][1]; $('#jl-f-p').textContent = fresh ? `새로운 죽음을 찾아 엽전 ${FIND}냥을 받았어요 (${l.length}/${kinds.length})` : ''; $('#jl-f-p').hidden = !fresh; $('#jl-f-w').hidden = s.n >= MAIN; $('#jl-f-w').textContent = s.n ? `${s.n + 1}번째 방에서 잡혔어요. 첫 방부터 다시 해요.` : '첫 방부터 다시 해요.';
   }
   function leave() { mode = 'leaving'; root.classList.remove('hooked'); gone = .001; sound('next'); tell(''); }
   function win() {
-    mode = 'end'; const secret = s.n >= MAIN, it = secret ? EXTRA : OUT; if (!secret) store.set('jailat', 'null'); $('#jl-r-t').textContent = secret ? '포위를 뚫었어요!' : '탈옥 성공!'; $('#jl-no').hidden = secret; const stars = secret || deaths <= LIMITS[0] ? 3 : deaths <= LIMITS[1] ? 2 : 1, { n, first } = log.win(it, stars, 1 / (1 + deaths)); if (n + first) earn(n + first); fx.party(); sfx(4); const full = (log.read().paid[it.id] || 0) >= it.pay[2]; poster($('#jl-poster'));
-    $('.g-stars').replaceChildren(...[1, 2, 3].map(k => { const i = document.createElement('i'); i.className = k <= stars ? 'on' : ''; i.textContent = '★'; return i; })); $('.g-stars').setAttribute('aria-label', `별 ${stars}개`); $('#jl-r-m').textContent = secret ? '탄환을 모두 피한 전설의 죄수예요.' : deaths ? `${deaths}번 죽고 나왔어요. ${stars < 3 ? `${LIMITS[2 - stars]}번 안으로 나오면 별을 더 받아요.` : ''}` : '한 번도 죽지 않았어요!'; $('.g-pay').textContent = n + first ? `엽전 ${n + first}냥을 받았어요${first ? ` (별 셋 첫 상 ${first}냥)` : ''}` : full ? '오늘 받을 엽전은 다 받았어요' : '전보다 별을 더 받으면 엽전을 더 받아요'; $('#jl-over').hidden = false; $('#jl-again').focus({ preventScroll: true });
+    mode = 'end'; const secret = s.n >= MAIN, it = secret ? EXTRA : OUT; if (!secret) store.set('jailat', 'null'); $('#jl-r-t').textContent = secret ? '포위를 뚫었어요!' : '탈옥 성공!'; $('#jl-no').hidden = secret; const stars = 3, { n, first } = log.win(it, stars, 1 / (1 + deaths)); if (n + first) earn(n + first); fx.party(); sfx(4); const full = (log.read().paid[it.id] || 0) >= it.pay[2]; poster($('#jl-poster'));
+    $('.g-stars').replaceChildren(...[1, 2, 3].map(k => { const i = document.createElement('i'); i.className = k <= stars ? 'on' : ''; i.textContent = '★'; return i; })); $('.g-stars').setAttribute('aria-label', `별 ${stars}개`); $('#jl-r-m').textContent = secret ? '탄환을 모두 피한 전설의 죄수예요.' : deaths ? `${deaths + 1}번째 도전 만에 방 ${MAIN}개를 한 번에 빠져나왔어요!` : '한 번도 죽지 않았어요!'; $('.g-pay').textContent = n + first ? `엽전 ${n + first}냥을 받았어요${first ? ` (별 셋 첫 상 ${first}냥)` : ''}` : full ? '오늘 받을 엽전은 다 받았어요' : '오늘 받을 엽전은 다 받았어요'; $('#jl-over').hidden = false; $('#jl-again').focus({ preventScroll: true });
   }
   function hold() { if (mode !== 'play') return; mode = 'held'; $('#jl-hold').hidden = false; $('#jl-go').focus({ preventScroll: true }); }
   function go() { if (mode !== 'held') return; mode = 'play'; last = 0; keys.clear(); s.path = []; s.live = s.hook = false; grab = null; $('#jl-hold').hidden = true; }
@@ -58,7 +58,8 @@ export function createJail(root, { store, earn, onPlay, onLeave }) {
     if (mode !== 'play') return; if (e.pointerType === 'mouse') { for (const q of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const [x, y] = toWorld(q.clientX, q.clientY); if (!s.hook && Math.hypot(x - s.x, y - s.y) < HOOK) start(); if (s.hook) aim(x, y); } return; } const [x, y] = toWorld(e.clientX, e.clientY);
     if (!grab || grab.id !== e.pointerId) return; const dx = x - grab.x, dy = y - grab.y; if (!s.hook) { if (Math.hypot(dx, dy) < 6) return; start(); } grab.x = x; grab.y = y; const [a, b] = s.path.at(-1) || [s.x, s.y]; aim(a + dx * 1.3, b + dy * 1.3);
   }
-  const again = () => enter(s.n), WAY = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
+  const again = () => enter(s.n < MAIN ? 0 : MAIN), // 죽으면 첫 방부터 다시 한다(사용자 결정)
+     WAY = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
   function steer(dt) { if (!keys.size) return; let x = 0, y = 0; for (const k of keys) { x += WAY[k][0]; y += WAY[k][1]; } if (v.tall) [x, y] = [y, x]; start(); const q = Math.hypot(x, y) || 1; aim(s.x + x / q * J.PACE * dt, s.y + y / q * J.PACE * dt); }
   function touch() { if (!s.room.click) return; const l = s.tree ? [] : [s.room.TREE], n = l.sort((a, b) => Math.hypot(a[0] - s.x, a[1] - s.y) - Math.hypot(b[0] - s.x, b[1] - s.y))[0]; if (n && Math.hypot(n[0] - s.x, n[1] - s.y) < 230) { s.live = true; s.room.click(s, ...n); } } // 글쇠로 할 때 가까운 것을 누른다
 
