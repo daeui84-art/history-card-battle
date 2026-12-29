@@ -6,7 +6,7 @@ import { hasPhoto, photoOf, loadPhoto, loadSmall, sharp, drawPhoto, creditOf } f
 import { PACKS, packOf, inPack, pull, hasFeat, drawPack, cardsOn } from './packs.js';
 import { createBeat } from './beat.js';
 import { createAim } from './aim.js';
-import { createJail } from './jail.js';
+import { createJail } from './jail.js'; import { createExam } from './exam.js';
 import { createHub } from './plays.js';
 import { createMarket } from './market.js';
 import { createPurse, PAY, FULL, MAKES, costOf, won } from './purse.js';
@@ -27,7 +27,7 @@ const memo = new Map(), disk = {
   drop(k) { memo.delete(k); try { localStorage.removeItem('cardgame.' + k); } catch {} }
 };
 const canSave = (() => { try { localStorage.setItem('cardgame.test', 1); localStorage.removeItem('cardgame.test'); return true; } catch { return false; } })();
-const SLOTS = 6, KEYS = ['owned', 'mydecks', 'nick', 'main', 'faces', 'pack', 'decks', 'mydeck', 'level', 'at', 'stage', 'friend', 'frienddeck', 'aideck', 'purse']; let slot = 0; // slot: 1~6, 아직 고르지 않았으면 0
+const SLOTS = 6, KEYS = ['owned', 'mydecks', 'nick', 'main', 'faces', 'pack', 'decks', 'mydeck', 'level', 'at', 'stage', 'friend', 'frienddeck', 'aideck', 'purse', 'beat', 'aim', 'jail', 'jailat', 'jaildeaths', 'jailwho', 'exam']; let slot = 0; // slot: 1~6, 아직 고르지 않았으면 0
 const store = { get: k => slot ? disk.get(`${slot}.${k}`) : null, set(k, v) { if (slot) disk.set(`${slot}.${k}`, v); } };
 if (!disk.get('slots')) { if (disk.get('owned')) for (const k of KEYS) { const v = disk.get(k); if (v != null) disk.set(`1.${k}`, v); } disk.set('slots', 1); } // 저장 칸이 없던 때의 기록은 1번 칸으로 옮긴다. 예전 기록은 만약을 위해 지우지 않는다
 // 엽전과 한지 조각. 값이 바뀌면 화면마다 있는 주머니의 숫자도 바꾼다
@@ -371,7 +371,7 @@ if (WEB) hv = createHallView({ cards: CARDS.length, $, sfx, toast, nick: () => n
     change('switch', () => { clearAll(); webGame = true; document.body.classList.add('fighting'); lobby.setMode?.('battle'); battle.start(...two, { name: names[0], friend: names[1], online: { link, side: Math.max(0, side), seed, eye: side < 0, room: !match } }); }, undefined, { page: true, async wait() { await Promise.all(kinds.map(i => ready(CARDS[i]))); for (const i of kinds) { thumb(CARDS[i]); await frame1(); } } });
   } }); window.hv = hv;
 function clearAll() { // 지금 열려 있는 화면을 모두 접는다
-  moving = true; const b = document.body.classList; try { if (b.contains('fighting')) battle.leave(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); if (b.contains('pack')) packEnd(); if (b.contains('shop')) unshop(); if (cardRoom?.live) cardRoom.leave(); if (b.contains('beat')) { shut(); market.close(); lobby.land?.(null); lobby.dive?.(0); } } catch (e) { console.error(e); } taking = false; b.remove('choose', 'prep', 'beat', 'trade', 'shop', 'pack', 'taken', 'back', 'beating', 'aiming'); moving = false;
+  moving = true; const b = document.body.classList; try { if (b.contains('fighting')) battle.leave(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); if (b.contains('pack')) packEnd(); if (b.contains('shop')) unshop(); if (cardRoom?.live) cardRoom.leave(); if (b.contains('beat')) { shut(); market.close(); lobby.land?.(null); lobby.dive?.(0); } } catch (e) { console.error(e); } taking = false; b.remove('choose', 'prep', 'beat', 'trade', 'shop', 'pack', 'taken', 'back', 'beating', 'aiming', 'exam'); moving = false;
 }
 
 // 숫자 5를 잇달아 세 번 누르면 모든 카드를 네 장씩 얻는다(덱에 넣을 수 있는 만큼)
@@ -414,14 +414,16 @@ const beat = window.beat = createBeat($('beat'), { store, disk, earn: n => purse
 const aim = window.aim = createAim($('aim'), { store, earn: n => purse.earn(n), onPlay: on => document.body.classList.toggle('aiming', on), onLeave: unplay });
 // 감옥탈출: 물건을 골라 탈옥하는 놀이
 const jail = window.jail = createJail($('jail'), { store, earn: n => purse.earn(n), onPlay: on => document.body.classList.toggle('aiming', on), onLeave: unplay });
-const plays = { beat, aim, jail }, hub = window.hub = createHub($('hub'), { lobby, sfx, onPick: k => { shut(); lobby.land(null); lobby.setMode?.('battle'); plays[k].open(); }, onLeave: () => travel(false, SKY) });
+// 과거 시험: 역사 문제를 푸는 놀이
+const byName = new Map(BASE.map(b => [b.name, b])), exam = window.exam = createExam($('exam'), { store, earn: n => purse.earn(n), onPlay: on => document.body.classList.toggle('exam', on), onLeave: unplay, async card(name) { const b = byName.get(name); if (!b) return null; await Promise.race([ready(b), pause(4000)]); return thumb(b); } });
+const plays = { beat, aim, jail, exam }, hub = window.hub = createHub($('hub'), { lobby, sfx, onPick: k => { shut(); lobby.land?.(null); lobby.setMode?.('battle'); plays[k].open(); }, onLeave: () => travel(false, SKY) });
 // 장터 가게: 엽전으로 카드를 한 장씩 고른다
 const market = window.market = createMarket($('market'), { purse, have: () => have, own(i) { const c = CARDS[i]; have[c.id] = (have[c.id] || 0) + 1; store.set('owned', JSON.stringify(have)); cardRoom?.refresh(); }, watch, openBig, toast, sfx, lobby, onLeave: () => travel(false, GROUND) });
 const pause = ms => new Promise(r => setTimeout(r, ms));
 const GROUND = { room: market, dive: 1, button: 'stall' }, SKY = { room: hub, dive: -1, button: 'earn' };
 async function travel(go, { room, dive, button }) { // 구름 속을 지나 땅 위의 장터로 내려가거나, 더 높은 하늘로 올라간다(엽전 벌기). 돌아올 때는 거꾸로 움직인다
   if (changing) return; const out = () => { room.close(); document.body.classList.remove('beat', 'trade'); lobby.setMode?.('ring'); lobby.fit?.(); }, focus = () => $(button).focus({ preventScroll: true });
-  if (go ? !lobby.info || lobby.calm : !room.land) return go ? change('switch', () => { document.body.classList.add('beat'); lobby.setMode?.('battle'); room.open(); }) : change('switch', out, focus);
+  if (go ? !lobby.info || lobby.calm : !room.land) return go ? change('switch', () => { document.body.classList.add('beat'); lobby.setMode?.('battle'); room.open(); filmCheck(); }) : change('switch', () => { out(); filmCheck(); }, focus);
   changing = true; const mist = $('mist'); document.body.classList.add('changing'); if (go) mist.classList.add('on');
   try {
     if (go) { document.body.classList.add('beat', 'trade'); film.set(false); sfx('pass'); lobby.dive(dive); await pause(620); const land = room.prepare(); await pause(260); if (!land) { lobby.dive(0); lobby.setMode('battle'); document.body.classList.remove('trade'); return room.open(); } room.open(); lobby.land(land); const fall = land.fall(true); mist.classList.remove('on'); await fall; }

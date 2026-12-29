@@ -23,8 +23,8 @@ export function createSky({ faces, onSee }) {
 
   let size = { w: 1, h: 1, top: 0 }, lay = [], side = 100, t = 0, height = -LOW, sink = null, born = null, pick = null;
   const spot = (o, x, y, d) => { v.set(x / size.w * 2 - 1, 1 - y / size.h * 2, .5).applyMatrix4(cam.projectionMatrixInverse); o.position.set(v.x / -v.z * d, v.y / -v.z * d, -d); return d * unit / size.h; };
-  function plan() { // 넓은 화면은 옆으로 셋, 좁은 화면은 위아래로 셋
-    const { w, h, top } = size, free = h - top; if (w / h > 1.05) { side = Math.min(w * .19, free * .42); lay = [-1, 0, 1].map(i => ({ x: w / 2 + i * Math.min(w * .29, side * 1.75), y: top + free * (i ? .41 : .37) })); } else { side = Math.min(w * .36, free / 3 - 104); lay = [0, 1, 2].map(i => ({ x: w / 2 + (i % 2 ? .17 : -.17) * w, y: top + free * (i + .5) / 3 - 36 })); }
+  function plan() { // 넓은 화면은 옆으로 한 줄, 좁은 화면은 두 개씩 두 줄로
+    const { w, h, top } = size, free = h - top, n = boxes.length; if (w / h > 1.05) { side = Math.min(w * .15, free * .42); const gap = Math.min(w * .235, side * 1.75); lay = boxes.map((_, i) => ({ x: w / 2 + (i - (n - 1) / 2) * gap, y: top + free * (i % 2 ? .37 : .41) })); } else { const rows = Math.ceil(n / 2); side = Math.min(w * .32, free / rows - 130); lay = boxes.map((_, i) => ({ x: w / 2 + (i % 2 ? .245 : -.245) * w, y: top + free * (Math.floor(i / 2) + .5) / rows - 46 + (i % 2 ? 14 : 0) })); }
   }
   function place() { const k = -height / LOW; cam.position.set(0, height, 0); cam.rotation.set(.42 * Math.sin(Math.min(1, k * 1.5) * Math.PI / 2) * (1 - k * .4), 0, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }
   const drop = () => { const p = pick; pick = null; p?.done(); };
