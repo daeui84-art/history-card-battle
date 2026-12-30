@@ -84,7 +84,7 @@ try {
   const fit = () => { const wide = innerWidth > 820, inPack = document.body.classList.contains('pack'), n = $('menu').getBoundingClientRect(); for (const [k, id] of [['title', 'start'], ['slots', 'slotui']]) if (document.body.classList.contains(k)) return lobby.setInset(0, innerHeight - $(id).getBoundingClientRect().top + 14, k === 'title' ? $('title').firstElementChild.getBoundingClientRect().bottom - 20 : 0); if (inPack) return lobby.setInset(0, innerHeight - $('packui').getBoundingClientRect().top - 10); lobby.setInset(wide ? innerWidth - n.left : 0, wide ? 70 : innerHeight - $('caption').getBoundingClientRect().top - 20); };
   lobby.fit = fit; fit(); addEventListener('resize', fit); document.fonts.ready.then(fit);
 } catch (e) { // 3D를 못 쓰는 컴퓨터: 카드 그림만 보여 준다
-  console.warn('3D 화면을 켤 수 없음', e); document.body.classList.add('flat');
+  console.warn('3D 화면을 켤 수 없음', e); document.body.classList.add('flat'); $('no3d').hidden = false; $('no3d').querySelector('button').onclick = () => { $('no3d').hidden = true; };
   const show = async i => { caption(i); await loadPhoto(CARDS[i]); if (shown !== i) return; const f = drawFace(CARDS[i], drawCreature(CARDS[i])); f.getContext('2d').drawImage(drawCreature(CARDS[i]), 0, 0); $('plain').replaceChildren(f); };
   lobby = { select: show, next() { show(stage[(stage.indexOf(shown) + 1) % stage.length]); }, prev() { show(stage[(stage.indexOf(shown) + stage.length - 1) % stage.length]); }, flip() {}, setCards() { show(stage.includes(shown) ? shown : stage[0]); } }; show(main); $('flip').hidden = true;
 }
@@ -396,7 +396,7 @@ const film = createFilm($('film'), $('stage')); $('filmon').checked = disk.get('
 const filmCheck = () => film.set($('filmon').checked && !document.querySelector('dialog[open]') && !document.body.matches('.intro,.pack,.room,.shop,.beat,.choose,.prep,.fighting')); filmCheck();
 const eyes = new MutationObserver(filmCheck); document.querySelectorAll('dialog').forEach(d => eyes.observe(d, { attributes: true, attributeFilter: ['open'] }));
 // 화질: 자동은 컴퓨터 빠르기에 맞추고, 나머지는 고른 대로 고정한다
-const LOOKS = [['auto', '자동', 0, '컴퓨터 빠르기에 맞춰 저절로 정해요. 느려질 때만 조금 낮추고, 빨라지면 다시 올려요.'], ['low', '낮음', 1, '가장 가볍게 움직여요. 게임이 끊길 때 골라 보세요.'], ['mid', '보통', 1.5, '글씨가 또렷하고 대부분의 컴퓨터에서 부드러워요.'], ['high', '높음', 2, '더 선명해요. 느린 컴퓨터에서는 끊길 수 있어요.'], ['max', '최고', 3, '가장 선명해요. 그래픽 성능이 좋은 컴퓨터에 알맞아요.']];
+const LOOKS = [['auto', '자동', 0, '컴퓨터 빠르기에 맞춰 저절로 정해요. 느려질 때만 조금 낮추고, 빨라지면 다시 올려요.'], ['low', '낮음', .7, '가장 가볍게 움직여요. 게임이 끊길 때 골라 보세요.'], ['mid', '보통', 1.5, '글씨가 또렷하고 대부분의 컴퓨터에서 부드러워요.'], ['high', '높음', 2, '더 선명해요. 느린 컴퓨터에서는 끊길 수 있어요.'], ['max', '최고', 3, '가장 선명해요. 그래픽 성능이 좋은 컴퓨터에 알맞아요.']];
 function quality(pick) {
   if (pick) disk.set('quality', pick); const now = LOOKS.find(l => l[0] === disk.get('quality')) || LOOKS[0]; if (pick || !quality.on) { quality.on = true; lobby.setQuality?.(now[2]); }
   $('looks').replaceChildren(...LOOKS.map(([key, name]) => { const b = document.createElement('button'); b.textContent = name; b.setAttribute('aria-pressed', key === now[0]); b.onclick = () => { quality(key); $('looks').querySelector('[aria-pressed=true]').focus(); }; return b; })); $('look-t').textContent = now[3] + (lobby.dots ? ` 지금 3D 화면은 ${lobby.dots()}칸으로 그려요.` : '');
@@ -439,6 +439,7 @@ async function travel(go, { room, dive, button }) { // 구름 속을 지나 땅 
 }
 $('stall').onclick = () => travel(true, GROUND);
 $('earn').onclick = () => travel(true, SKY);
+$('stillon').checked = disk.get('motion') === 'less'; $('stillon').onchange = e => { disk.set('motion', e.target.checked ? 'less' : 'full'); location.reload(); };
 $('filmon').onchange = e => { disk.set('film', e.target.checked ? 'on' : 'off'); filmCheck(); };
 /* 첫 화면과 저장 칸 */
 const readJSON = (k, or) => { try { return JSON.parse(store.get(k)) || or; } catch { return or; } };

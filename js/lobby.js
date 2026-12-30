@@ -17,10 +17,12 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ease = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
 export function createLobby(canvas, { onSelect, cards: first, onTape, onInsert, onRoom, onShop }) {
-  const gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  // 지난번에 느렸던 컴퓨터는 그때 맞춘 해상도로 바로 시작하고, 가장자리 다듬기도 끈다
+  const keep = v => { try { if (v === undefined) return +localStorage['cardgame.ratio'] || 0; localStorage['cardgame.ratio'] = v; } catch {} return 0; }, before = keep();
+  const gl = new THREE.WebGLRenderer({ canvas, antialias: !(before && before < 1), alpha: true, powerPreference: 'high-performance' });
   let quality = 0; // 0이면 자동, 숫자면 고른 배율로 고정
   const best = () => quality || Math.min(2, Math.max(devicePixelRatio, 1.5)); // 보통 모니터에서도 1.5배로 촘촘하게 그려 카드 글씨를 또렷하게 한다
-  let ratio = best();
+  let ratio = best(); if (before && before < ratio) ratio = Math.max(.5, before); else { const g = gl.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); if (e && /swiftshader|llvmpipe|software|basic render/i.test(g.getParameter(e.UNMASKED_RENDERER_WEBGL))) ratio = .75; } // 그래픽 장치 없이 그리는 컴퓨터는 처음부터 가볍게
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1, .1, 120);
   scene.fog = new THREE.Fog('#c4b9ad', 16, 62);
   scene.add(new THREE.HemisphereLight('#fff8ee', '#8f8478', 2.3));
@@ -255,16 +257,16 @@ export function createLobby(canvas, { onSelect, cards: first, onTape, onInsert, 
   const api = { override: null };
   const step = dt => { api.override?.advance(dt); if (!api.override || api.override.showLobby) update(dt); };
   const show = () => { if (api.override && !api.override.showLobby) api.override.paint(gl, canvas); else if (land) gl.render(land.scene, land.cam); else gl.render(scene, cam); api.override?.after(canvas); };
-  // 계속 느린 컴퓨터에서만 해상도를 조금씩 낮추고, 모니터의 원래 해상도(1배) 아래로는 낮추지 않는다. 카드를 그리느라 잠깐 멈춘 것은 세지 않고, 다시 빨라지면 되돌린다
+  // 계속 느린 컴퓨터에서만 해상도를 조금씩 낮추고, 반 배 아래로는 낮추지 않는다(사용자 요청 12-31 "렉 줄여"). 카드를 그리느라 잠깐 멈춘 것은 세지 않고, 다시 빨라지면 되돌린다
   let last = 0, times = [], calmFor = 0, tooMuch = 9, running = true, id = 0;
   function frame(now) {
     if (!running) return; id = requestAnimationFrame(frame);
     const ms = now - last; if (ms < 12) return; last = now; // 1초에 60번 남짓이면 충분하다
     if (ms > 400 && !api.override || mode === 'battle' && !api.override) return; // 대전 중에는 뒤에 가린 무대를 쉬게 한다
     step(Math.min(ms / 1000, .05)); show();
-    if (quality) return; times.push(ms); if (times.length < 90) return; const mid = times.sort((a, b) => a - b)[45]; times = [];
-    if (mid > 30 && ratio > 1) { tooMuch = ratio; calmFor = 0; ratio = Math.max(1, ratio - .25); resize(); }
-    else if (mid < 20 && ratio < best() && ++calmFor >= 3) { calmFor = 0; if (ratio + .25 < tooMuch) { ratio = Math.min(best(), ratio + .25); resize(); } else tooMuch += .1; } // 느렸던 해상도는 한참 뒤에만 다시 해 본다
+    if (quality) return; times.push(ms); if (times.length < 24) return; const mid = times.sort((a, b) => a - b)[times.length >> 1]; times = [];
+    if (mid > 26 && ratio > .5) { tooMuch = ratio; calmFor = 0; ratio = Math.max(.5, ratio * Math.max(.6, Math.min(.88, Math.sqrt(18 / mid)))); keep(ratio.toFixed(2)); resize(); }
+    else if (mid < 20 && ratio < best() && ++calmFor >= 12) { calmFor = 0; if (ratio + .25 < tooMuch) { ratio = Math.min(best(), ratio + .25); keep(ratio.toFixed(2)); resize(); } else tooMuch += .1; } // 느렸던 해상도는 한참 뒤에만 다시 해 본다
   }
   id = requestAnimationFrame(frame);
   return Object.assign(api, {
