@@ -24,7 +24,7 @@ export function brush(g, x, y, s, a) { g.save(); g.translate(x, y); g.rotate(a);
 
 // card(이름): 풀이 옆에 보일 카드의 그림을 약속으로 돌려준다
 export function createExam(root, { store, earn, onPlay, onLeave, card }) {
-  const $ = q => root.querySelector(q), canvas = $('.g-c'), c = canvas.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, fx = createSparks($('.g-fx'), { calm }), log = logOf(store, 'exam'), decks = EXAMS.map(() => []);
+  const $ = q => root.querySelector(q), canvas = $('.g-c'), c = canvas.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, fx = createSparks($('.g-fx'), { calm }), log = logOf(store, 'exam');
   // mode: menu 고르기, bow 고개를 숙이는 중, play 푸는 중, held 멈춤, sure 낼지 묻는 중, rise 시험지를 내는 중, end 결과, look 채점한 시험지 보기
   let exam = EXAMS[0], mode = 'menu', list = [], at = 0, right = 0, missed = [], left = 0, last = 0, id = 0, round = 0, W = 0, H = 0, wall = null, floor = null, look = 0, turning = null, dots = [];
   const paper = $('#ex-paper'), sheet = $('#ex-sheet'), hand = $('#ex-hand'), hc = hand.getContext('2d'), tip = { x: 0, y: 0, z: 1 }, mouse = { x: 0, y: 0, on: false }; let dab = null, spill = null, stroke = null, drew = false, nail = null, wet = 1, dipped = -9e9, warned = 0, sounded = 0, bleeds = [];
@@ -32,8 +32,13 @@ export function createExam(root, { store, earn, onPlay, onLeave, card }) {
 
   /* ---------- 시험 ---------- */
   const solving = () => mode === 'play', marked = () => list.filter(q => q.marks.length).length, good = q => q.marks.length === 1 && q.all[q.marks[0]] === q.a, wrote = q => q.marks.map(n => q.all[n]).join(', '), named = () => list.some(q => q.named);
+  // 풀어 본 문제는 저장 칸에 적어 두어, 껐다 켜도 모든 문제가 한 번씩 나온 뒤에야 다시 나온다
+  function deal(n) {
+    let seen = {}; try { seen = JSON.parse(store.get('examseen')) || {}; } catch {} const old = new Set(seen[n]), fresh = shuffle(QUIZ[n].filter(q => !old.has(q.id))), l = fresh.slice(0, exam.n), all = l.length < exam.n; if (all) l.push(...shuffle(QUIZ[n].filter(q => !l.includes(q))).slice(0, exam.n - l.length));
+    seen[n] = all ? l.map(q => q.id) : [...old, ...l.map(q => q.id)]; store.set('examseen', JSON.stringify(seen)); return shuffle(l);
+  }
   function begin(e) {
-    round++; exam = e; const n = EXAMS.indexOf(e), pool = decks[n]; if (pool.length < exam.n) { const kept = new Set(pool); pool.push(...shuffle(QUIZ[n].filter(q => !kept.has(q)))); } list = pool.splice(0, exam.n).map(q => ({ ...q, all: shuffle([q.a, ...q.no]), marks: [] })); // 모든 문제가 한 번씩 나온 뒤에 다시 섞는다
+    round++; exam = e; list = deal(EXAMS.indexOf(e)).map(q => ({ ...q, all: shuffle([q.a, ...q.no]), marks: [] })); // 모든 문제가 한 번씩 나온 뒤에 다시 섞는다
     at = right = 0; missed = []; left = exam.sec; last = 0; dab = turning = stroke = null; drew = false; nail = null; wet = 1; dipped = -9e9; warned = 0; bleeds = []; mouse.on = false; fx.stop(); root.classList.add('playing'); root.classList.remove('graded'); paper.style.visibility = ''; $('#ex-over').hidden = $('#ex-hold').hidden = $('#ex-sure').hidden = true; onPlay(true); fit(); draw(); rest(tip); mode = 'bow'; look = 0; sfx('pass'); if (calm) { look = 1; mode = 'play'; } place(); loop();
   }
   const button = (cls, text, act) => { const b = make('button', cls, text); b.onclick = act; return b; };
@@ -211,5 +216,5 @@ export function createExam(root, { store, earn, onPlay, onLeave, card }) {
 root.addEventListener('pointerdown', down); addEventListener('pointerup', up); addEventListener('pointercancel', up); root.addEventListener('click', e => { if (drew && e.detail) { drew = false; e.stopPropagation(); e.preventDefault(); } }, true); root.addEventListener('contextmenu', e => { if (mode === 'play') e.preventDefault(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) hold(); }); addEventListener('resize', () => { if (!root.hidden && mode !== 'menu') { fit(); place(); rest(tip); stroke = null; reflow(); } });
   $('.g-stop').onclick = () => mode === 'look' ? result() : hold(); $('#ex-go').onclick = $('#ex-no').onclick = go; $('#ex-yes').onclick = hand_in; $('#ex-see').onclick = see; $('#ex-out').onclick = $('#ex-list').onclick = toMenu; $('#ex-again').onclick = () => begin(exam); $('.g-home').onclick = () => onLeave();
-  return { open() { root.hidden = false; toMenu(); $('.g-list button')?.focus({ preventScroll: true }); }, close() { toMenu(); root.hidden = true; }, get mode() { return mode; }, get now() { return list[at]; }, get at() { return at; }, get turning() { return !!turning || !!dab; }, get foul() { return named(); }, get wet() { return wet; }, get stone() { return stone(); }, hurry(n) { left = n; } }; // 뒤의 것들은 검사할 때 쓴다
+  return { open() { root.hidden = false; toMenu(); $('.g-list button')?.focus({ preventScroll: true }); }, close() { toMenu(); root.hidden = true; }, get mode() { return mode; }, get now() { return list[at]; }, get at() { return at; }, get turning() { return !!turning || !!dab; }, get foul() { return named(); }, get wet() { return wet; }, get stone() { return stone(); }, hurry(n) { left = n; }, deal, lay(q) { list[at] = { ...q, all: [q.a, ...q.no], marks: [] }; draw(); return sheet.scrollHeight - sheet.clientHeight; } }; // 뒤의 것들은 검사할 때 쓴다
 }

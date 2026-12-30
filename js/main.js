@@ -27,7 +27,7 @@ const memo = new Map(), disk = {
   drop(k) { memo.delete(k); try { localStorage.removeItem('cardgame.' + k); } catch {} }
 };
 const canSave = (() => { try { localStorage.setItem('cardgame.test', 1); localStorage.removeItem('cardgame.test'); return true; } catch { return false; } })();
-const SLOTS = 6, KEYS = ['owned', 'mydecks', 'nick', 'main', 'faces', 'pack', 'decks', 'mydeck', 'level', 'at', 'stage', 'friend', 'frienddeck', 'aideck', 'purse', 'beat', 'aim', 'jail', 'jailat', 'jaildeaths', 'jailwho', 'exam']; let slot = 0; // slot: 1~6, 아직 고르지 않았으면 0
+const SLOTS = 6, KEYS = ['owned', 'mydecks', 'nick', 'main', 'faces', 'pack', 'decks', 'mydeck', 'level', 'at', 'stage', 'friend', 'frienddeck', 'aideck', 'purse', 'beat', 'aim', 'jail', 'jailat', 'jaildeaths', 'jailwho', 'exam', 'examseen']; let slot = 0; // slot: 1~6, 아직 고르지 않았으면 0
 const store = { get: k => slot ? disk.get(`${slot}.${k}`) : null, set(k, v) { if (slot) disk.set(`${slot}.${k}`, v); } };
 if (!disk.get('slots')) { if (disk.get('owned')) for (const k of KEYS) { const v = disk.get(k); if (v != null) disk.set(`1.${k}`, v); } disk.set('slots', 1); } // 저장 칸이 없던 때의 기록은 1번 칸으로 옮긴다. 예전 기록은 만약을 위해 지우지 않는다
 // 엽전과 한지 조각. 값이 바뀌면 화면마다 있는 주머니의 숫자도 바꾼다
