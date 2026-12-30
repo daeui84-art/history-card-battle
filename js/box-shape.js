@@ -10,7 +10,8 @@ const SHAPES = {
   'k-three': { size: [1.18, .92, 1.1], cut: .84, lid: 'slip' }, 'k-knight': { size: [.9, 1.1, 1.3], cut: .86, lid: 'mail' }, 'd-alex': { size: [1.08, 1.04, 1.2], cut: .85, lid: 'marble' }, 'k-art': { size: [1.22, .88, 1], cut: .81, lid: 'paint' },
   'k-space': { size: [.86, 1.13, 1.1], cut: .88, lid: 'night' }, 'd-king': { size: [1.1, 1, 1.05], cut: .84, lid: 'quilt' }, 'd-nolbu': { size: [1.04, .98, 1.5], cut: .77, lid: 'sack' }, 'd-capone': { size: [.96, 1.07, 1.25], cut: .86, lid: 'fedora' },
   'd-start': { size: [1.02, 1, 1.15], cut: .82, lid: 'dawn' },
-  'k-shell': { size: [1.14, 1.08, 1.4], cut: .78, lid: 'steel' }
+  'k-shell': { size: [1.14, 1.08, 1.4], cut: .78, lid: 'steel' },
+  'a-states': { size: [1.08, 1.02, 1.2], cut: 0.84, lid: 'slip' }, 'a-general': { size: [1.16, 0.96, 1.3], cut: 0.8, lid: 'strap' }, 'a-sea-mid': { size: [1.12, 1, 1.1], cut: 0.85, lid: 'marble' }, 'a-castle': { size: [0.92, 1.1, 1.25], cut: 0.86, lid: 'stone' }, 'a-africa': { size: [1.14, 0.98, 1.2], cut: 0.82, lid: 'gold' }, 'a-voyage': { size: [1.24, 0.9, 1.35], cut: 0.74, lid: 'wood' }, 'a-lab': { size: [0.94, 1.08, 1.15], cut: 0.87, lid: 'glass' }, 'a-song': { size: [1.18, 0.94, 1.05], cut: 0.83, lid: 'drum' }, 'a-story': { size: [1.02, 1.06, 1.3], cut: 0.86, lid: 'quilt' }, 'a-free': { size: [1, 1.08, 1.1], cut: 0.85, lid: 'brick' }, 'a-goryeo': { size: [1.1, 1.02, 1.25], cut: 0.83, lid: 'tile' }, 'a-imjin': { size: [1.2, 0.98, 1.2], cut: 0.81, lid: 'shell' }
 }, PLAIN = { size: [1, 1, 1], cut: .925, lid: 'plain' };
 export const shapeOf = d => SHAPES[d?.id] || PLAIN;
 const made = new Map();

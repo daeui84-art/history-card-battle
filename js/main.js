@@ -8,6 +8,7 @@ import { createBeat } from './beat.js';
 import { createAim } from './aim.js';
 import { createJail } from './jail.js'; import { createExam } from './exam.js';
 import { createHub } from './plays.js';
+import { createTrip } from './trip.js';
 import { createMarket } from './market.js';
 import { createPurse, PAY, FULL, MAKES, costOf, won } from './purse.js';
 import { DECKS, SHELF, listOf, allOf, showOf, faceOf, deckText, drawBox, drawSide } from './decks.js';
@@ -27,7 +28,7 @@ const memo = new Map(), disk = {
   drop(k) { memo.delete(k); try { localStorage.removeItem('cardgame.' + k); } catch {} }
 };
 const canSave = (() => { try { localStorage.setItem('cardgame.test', 1); localStorage.removeItem('cardgame.test'); return true; } catch { return false; } })();
-const SLOTS = 6, KEYS = ['owned', 'mydecks', 'nick', 'main', 'faces', 'pack', 'decks', 'mydeck', 'level', 'at', 'stage', 'friend', 'frienddeck', 'aideck', 'purse', 'beat', 'aim', 'jail', 'jailat', 'jaildeaths', 'jailwho', 'exam', 'examseen']; let slot = 0; // slot: 1~6, 아직 고르지 않았으면 0
+const SLOTS = 6, KEYS = ['owned', 'mydecks', 'nick', 'main', 'faces', 'pack', 'decks', 'mydeck', 'level', 'at', 'stage', 'friend', 'frienddeck', 'aideck', 'purse', 'beat', 'aim', 'jail', 'jailat', 'jaildeaths', 'jailwho', 'exam', 'examseen', 'trip']; let slot = 0; // slot: 1~6, 아직 고르지 않았으면 0
 const store = { get: k => slot ? disk.get(`${slot}.${k}`) : null, set(k, v) { if (slot) disk.set(`${slot}.${k}`, v); } };
 if (!disk.get('slots')) { if (disk.get('owned')) for (const k of KEYS) { const v = disk.get(k); if (v != null) disk.set(`1.${k}`, v); } disk.set('slots', 1); } // 저장 칸이 없던 때의 기록은 1번 칸으로 옮긴다. 예전 기록은 만약을 위해 지우지 않는다
 // 엽전과 한지 조각. 값이 바뀌면 화면마다 있는 주머니의 숫자도 바꾼다
@@ -225,7 +226,7 @@ const packWait = held => { if (held !== true) lobby.pack?.show(); const more = g
 // 팩 고르기
 let kind = packOf(null), opened = {}; // opened: 덱마다 뜯은 상자 수
 let baked = null; const picture = async src => { const m = new Image(); m.src = src; await m.decode(); const k = document.createElement('canvas'); k.width = m.width; k.height = m.height; k.getContext('2d').drawImage(m, 0, 0); return k; }; // 미리 그려 둔 팩과 상자 그림(js/art-box.js)
-if (location.search === '?bake') window.bakeArt = async () => { await document.fonts.ready; const out = {}, url = k => k.toDataURL('image/webp', .9); for (const p of [...PACKS, ...DECKS]) { p.shop = null; const a = await artOf(p); out[p.id] = { front: url(a.front), ...(a.side && { side: url(a.side), view: url((await import('./box-view.js')).boxView(p, drawBox(p), drawSide(p))) }) }; } return out; };
+if (location.search === '?bake') window.bakeArt = async () => { await document.fonts.ready; const out = {}, url = k => k.toDataURL('image/webp', .9); for (const p of [...PACKS, ...DECKS]) { p.shop = null; const a = await artOf(p); if (p.ai) { out[p.id] = { front: url((await import('./box-view.js')).boxView(p, drawBox(p), drawSide(p))) }; continue; } out[p.id] = { front: url(a.front), ...(a.side && { side: url(a.side), view: url((await import('./box-view.js')).boxView(p, drawBox(p), drawSide(p))) }) }; } return out; };
 const artOf = async p => { if (p.shop) return p.shop; if (location.search !== '?bake') try { baked ||= (await import('./art-box.js')).default; const a = baked[p.id]; if (a) return p.shop = { front: await picture(a.front), ...(a.side && { side: await picture(a.side), view: await picture(a.view) }), color: p.tone[p.deck ? 2 : 1] }; } catch { baked = {}; } for (const c of p.deck ? [faceOf(p)] : cardsOn(p)) await loadPhoto(c); return p.shop ||= p.deck ? { front: half(atScale(.8, () => drawBox(p))), side: narrow(drawSide(p)), color: p.tone[2] } : { front: shrink(atScale(.8, () => drawPack(p))), color: p.tone[1] }; }; const half = k => { const n = document.createElement('canvas'); n.width = k.width / 2; n.height = k.height / 2; const c = n.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(k, 0, 0, n.width, n.height); return n; }, narrow = k => { const n = document.createElement('canvas'); n.width = 128; n.height = 496; n.getContext('2d').drawImage(k, 0, 0, 128, 496); return n; };
 let goods = [], shelfAt = 0, taking = false;
 function shelf() { // 로비 왼쪽 하늘에 카드팩과 덱 상자를 띄운다
@@ -285,18 +286,24 @@ $('packs').onclick = () => purse.gifts ? giveStart() : shelf(); $('other').oncli
 addEventListener('keydown', e => { if (document.body.classList.contains('pack') && lobby.pack && !document.querySelector('dialog[open]')) { if (e.key === 'ArrowLeft') lobby.pack.pass(-1); if (e.key === 'ArrowRight') lobby.pack.pass(1); } });
 
 /* 대전하기: 상대 고르기 → (비디오 화면, 그림 불러오기) → 덱 고르기 → 싸우기 */
-let myDeck = DECKS[0], level = 1, friendDeck = DECKS[1], aiDeck = null, duel = false, far = false, turnTo = 0; const battle = createBattle($('arena'), thumb, ready, () => { document.body.classList.remove('fighting'); if (moving) return; if (webGame) { webGame = false; change('switch', () => { if (hv.hall.room && !hv.hall.room.match) { far = true; duel = false; document.body.classList.add('prep'); lineup(); lobby.setMode?.('battle'); } else { lobby.setMode?.('ring'); lobby.fit?.(); } }, () => hv.after()); return; } lobby.setMode?.('ring'); lobby.fit?.(); filmCheck(); });
+let myDeck = DECKS[0], level = 1, friendDeck = DECKS[1], aiDeck = null, duel = false, far = false, turnTo = 0; const battle = createBattle($('arena'), thumb, ready, () => { document.body.classList.remove('fighting'); if (moving) return; if (touring) return change('switch', () => { document.body.classList.add('beat'); trip.open(trip.stage); }, () => { touring = false; trip.after(); }); if (webGame) { webGame = false; change('switch', () => { if (hv.hall.room && !hv.hall.room.match) { far = true; duel = false; document.body.classList.add('prep'); lineup(); lobby.setMode?.('battle'); } else { lobby.setMode?.('ring'); lobby.fit?.(); } }, () => hv.after()); return; } lobby.setMode?.('ring'); lobby.fit?.(); filmCheck(); });
 const builder = createBuilder({ have, owned, store, watch, pour, onBattle(id) { store.set('mydeck', id); $('battle').click(); } }); $('build').onclick = () => builder.open();
 // 싸울 수 있는 내 덱: 상자를 뜯어서 얻은 덱과 직접 만든 덱(사용자 결정). AI는 아무 덱이나 쓴다
 const mineOnly = d => !!d && !d.ai && (d.mine || opened[d.id] > 0), myDecks = () => decks().filter(d => mineOnly(d) && d.ok !== false);
 const frame1 = () => new Promise(r => setTimeout(r)), decks = () => [...builder.list(), ...DECKS], foe = () => store.get('friend') || '친구';
-$('battle').onclick = () => { if (!myDecks().length) { toast('가진 덱이 없어요. 시작 덱을 먼저 뜯어 보세요'); purse.need(); return giveStart(); } document.body.classList.add('choose'); filmCheck(); $('vs-ai').focus({ preventScroll: true }); };
+let touring = false; // 역사 여행의 한 판을 싸우는 중
+$('battle').onclick = () => { if (!myDecks().length) { toast('가진 덱이 없어요. 시작 덱을 먼저 뜯어 보세요'); purse.need(); return giveStart(); } document.body.classList.add('choose'); $('vs-trip').querySelector('small').textContent = trip.line(); filmCheck(); $('vs-ai').focus({ preventScroll: true }); };
 const unchoose = () => { document.body.classList.remove('choose'); filmCheck(); $('battle').focus({ preventScroll: true }); }; $('vs-back').onclick = unchoose;
 addEventListener('keydown', e => { if (e.key === 'Escape' && !changing && !document.querySelector('dialog[open]')) { if (document.body.classList.contains('choose')) unchoose(); else if (document.body.classList.contains('prep')) $('prep-back').click(); } });
 // 덱 상자 그림: 한 번 그려 두고 다시 쓴다
 const boxArt = new Map(); const boxOf = d => boxArt.get(d.id); async function drawBoxes() { for (const d of decks()) { if (d.mine || boxArt.has(d.id)) continue; const a = await artOf(d); boxArt.set(d.id, a.view || a.front); await frame1(); } for (const d of builder.list()) { await ready(faceOf(d)); thumb(faceOf(d)); await frame1(); } }
 const copy = k => { const n = document.createElement('canvas'); n.width = k.width; n.height = k.height; n.getContext('2d').drawImage(k, 0, 0); return n; };
 function toPrep(two, net = false, then = () => {}) { duel = two; far = net; change('switch', () => { document.body.classList.remove('choose'); document.body.classList.add('prep'); lineup(); lobby.setMode?.('battle'); }, () => { $('prep-decks').querySelector('[aria-pressed=true]')?.focus({ preventScroll: true }); then(); }, { page: true, async wait() { await drawBoxes(); if (document.body.classList.contains('prep')) lineup(); } }); }
+// 역사 여행: 시대를 따라가며 정해진 덱과 겨루는 캠페인. 이기면 다음 시대가 열린다
+const trip = window.trip = createTrip($('trip'), { store, purse, sfx, ready, thumb, boxOf, drawBoxes, myDecks, own(i) { const [n] = purse.gain(have, [i]); store.set('owned', JSON.stringify(have)); cardRoom?.refresh(); return n; },
+  onLeave: () => change('switch', () => { trip.close(); document.body.classList.remove('beat'); lobby.setMode?.('ring'); lobby.fit?.(); }, () => $('battle').focus({ preventScroll: true })),
+  onFight({ mine, deck, level, sharp }) { const kinds = [...new Set([...allOf(mine), ...allOf(deck)])]; touring = true; change('switch', () => { trip.close(); document.body.classList.remove('beat'); document.body.classList.add('fighting'); lobby.setMode?.('battle'); battle.start(mine, deck, { level, sharp, name: nick, home: '지도로' }); }, undefined, { page: true, async wait() { await Promise.all(kinds.map(i => ready(CARDS[i]))); for (const i of kinds) { thumb(CARDS[i]); await frame1(); } } }); } });
+$('vs-trip').onclick = () => change('switch', () => { document.body.classList.remove('choose'); document.body.classList.add('beat'); lobby.setMode?.('battle'); trip.open(); }, undefined, { page: true, wait: () => drawBoxes() });
 $('vs-ai').onclick = () => toPrep(false); $('vs-man').onclick = () => toPrep(true); $('vs-net').onclick = () => { if (hv) hv.hall.connect(); else online.connect(); toPrep(false, true); };
 function lineup() {
   const all = decks(), ok = d => d && d.ok !== false, find = (k, or) => { const d = all.find(d => d.id === store.get(k)); return ok(d) ? d : or; }; const own = myDecks(); myDeck = find('mydeck', own[0]); if (!mineOnly(myDeck)) myDeck = own[0]; friendDeck = find('frienddeck', own[1] || own[0]); if (!mineOnly(friendDeck)) friendDeck = own[1] || own[0]; aiDeck = find('aideck', null); turnTo = 0; $('prep').classList.toggle('duel', duel); $('prep').classList.toggle('net', far); $('side-b').disabled = far; $('fight').textContent = far ? invite ? '친구 방에 들어가기' : hv ? '이 덱으로 대전' : '상대 찾기' : '결투 시작'; $('prep-t').textContent = far ? '온라인 결투' : duel ? '한 기기로 둘이' : 'AI와 결투'; $('friend').value = store.get('friend') || '';
@@ -399,7 +406,7 @@ const heard = l => { if (l) disk.set('song', JSON.stringify(l)); const t = music
 let music = null; music = createMusic(disk.get('music'), (() => { try { return JSON.parse(disk.get('song')) || {}; } catch { return {}; } })(), heard); $('song-next').onclick = () => { if (music.title) music.next(); };
 const tuneOf = b => b.matches('.intro,.beating') ? '' : b.matches('.fighting,.prep,.aiming') ? 'battle' : 'walk'; let scene = null;
 const listen = () => { const n = tuneOf(document.body); if (n !== scene) { scene = n; music.scene(n); } }; new MutationObserver(listen).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-$('arena').addEventListener('pay', e => { const l = purse.reward(e.detail.won, e.detail.net); $('over-p').hidden = false; $('over-p').textContent = `엽전 ${won(l.reduce((s, [, n]) => s + n, 0))}냥을 받았어요${l.length > 1 ? ` (${l.map(([t, n]) => `${t} ${n}냥`).join(', ')})` : ''}`; });
+$('arena').addEventListener('pay', e => { const l = purse.reward(e.detail.won, e.detail.net); $('over-p').hidden = false; $('over-p').textContent = `엽전 ${won(l.reduce((s, [, n]) => s + n, 0))}냥을 받았어요${l.length > 1 ? ` (${l.map(([t, n]) => `${t} ${n}냥`).join(', ')})` : ''}`; if (touring) { const t = trip.result(e.detail); if (t) $('over-p').append(document.createElement('br'), t); } });
 $('arena').addEventListener('fight', () => music.scene('battle')); $('arena').addEventListener('result', e => music.once(e.detail ? 'win' : 'lose')); window.music = music;
 function loudness(pick) {
   if (pick) { disk.set('music', pick); music.set(pick); } const now = LOUD.some(l => l[0] === disk.get('music')) ? disk.get('music') : 'mid';

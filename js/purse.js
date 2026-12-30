@@ -3,7 +3,7 @@ import { CARDS, BASE, PRINTS } from './cards.js';
 import { START as START_PACK } from './packs.js';
 
 export const START = 500, FULL = 4, WAIT = 10; // 처음 받는 엽전, 한 카드를 모으는 장수, 위업이 안 나올 수 있는 가장 긴 팩 수
-export const PAY = { ai: { win: 300, lose: 100 }, net: { win: 400, lose: 150 }, first: 200 };
+export const PAY = { ai: { win: 500, lose: 200 }, net: { win: 700, lose: 300 }, first: 300 };
 const PRICE = { all: 100, moon: 300, shine: 300, pack: 150, deck: 3000 }, BITS = { 1: 5, 2: 20, 3: 60, 4: 150, 5: 180 }, COST = { 1: 40, 2: 120, 3: 400, 4: 1000, 5: 1200 };
 export const rank = c => c.version === 3 ? 4 : c.rare, spare = c => c.id !== 'energy'; // 기력 카드는 덱에 몇 장이든 넣으므로 조각이 되지 않는다
 export const bitsOf = c => BITS[rank(c)] || BITS[1], costOf = c => COST[rank(c)] || COST[1];
@@ -35,6 +35,7 @@ export function createPurse(store, first, onChange = () => {}) {
     get stall() { return p.stall; }, set stall(v) { p.stall = v; save(); }, // 장터 가게에 오늘 나온 물건
     spend(n) { if (n > p.coins) return false; p.coins -= n; save(); return true; },
     earn(n) { p.coins += num(n, 0); save(); }, // 놀이로 번 엽전
+    scrap(n) { p.bits += num(n, 0); save(); }, // 상으로 받은 한지 조각
     make(have, i) { const c = CARDS[i], n = costOf(c); if (n > p.bits || (have[c.id] || 0) >= FULL) return false; p.bits -= n; have[c.id] = (have[c.id] || 0) + 1; save(); return true; },
     reward(win, net) { // 대전이 끝나면 받는 엽전. [까닭, 엽전]
       const t = net ? PAY.net : PAY.ai, l = [[win ? '이긴 상' : '끝까지 싸운 상', win ? t.win : t.lose]]; if (win && p.win !== day()) { p.win = day(); l.push(['오늘 첫 승리', PAY.first]); } p.coins += l.reduce((s, [, n]) => s + n, 0); save(); return l;
