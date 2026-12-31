@@ -17,7 +17,7 @@ import { createMusic, LOUD } from './music.js';
 import { recall, remember } from './keep.js';
 import { createBattle } from './battle.js';
 import { createOnline } from './online.js'; import { createHallView } from './hall-view.js';
-import { openBig } from './big.js';
+import { openBig } from './big.js'; import { createGuide, createLesson, lessonDecks } from './lesson.js';
 import { createBuilder } from './builder.js';
 import { createCardRoom } from './cardroom.js';
 const $ = id => document.getElementById(id);
@@ -28,7 +28,7 @@ const memo = new Map(), disk = {
   drop(k) { memo.delete(k); try { localStorage.removeItem('cardgame.' + k); } catch {} }
 };
 const canSave = (() => { try { localStorage.setItem('cardgame.test', 1); localStorage.removeItem('cardgame.test'); return true; } catch { return false; } })();
-const SLOTS = 6, KEYS = ['owned', 'mydecks', 'nick', 'main', 'faces', 'pack', 'decks', 'mydeck', 'level', 'at', 'stage', 'friend', 'frienddeck', 'aideck', 'purse', 'beat', 'aim', 'jail', 'jailat', 'jaildeaths', 'jailwho', 'exam', 'examseen', 'trip']; let slot = 0; // slot: 1~6, 아직 고르지 않았으면 0
+const SLOTS = 6, KEYS = ['owned', 'mydecks', 'nick', 'main', 'faces', 'pack', 'decks', 'mydeck', 'level', 'at', 'stage', 'friend', 'frienddeck', 'aideck', 'purse', 'beat', 'aim', 'jail', 'jailat', 'jaildeaths', 'jailwho', 'exam', 'examseen', 'trip', 'taught']; let slot = 0; // slot: 1~6, 아직 고르지 않았으면 0
 const store = { get: k => slot ? disk.get(`${slot}.${k}`) : null, set(k, v) { if (slot) disk.set(`${slot}.${k}`, v); } };
 if (!disk.get('slots')) { if (disk.get('owned')) for (const k of KEYS) { const v = disk.get(k); if (v != null) disk.set(`1.${k}`, v); } disk.set('slots', 1); } // 저장 칸이 없던 때의 기록은 1번 칸으로 옮긴다. 예전 기록은 만약을 위해 지우지 않는다
 // 엽전과 한지 조각. 값이 바뀌면 화면마다 있는 주머니의 숫자도 바꾼다
@@ -286,13 +286,20 @@ $('packs').onclick = () => purse.gifts ? giveStart() : shelf(); $('other').oncli
 addEventListener('keydown', e => { if (document.body.classList.contains('pack') && lobby.pack && !document.querySelector('dialog[open]')) { if (e.key === 'ArrowLeft') lobby.pack.pass(-1); if (e.key === 'ArrowRight') lobby.pack.pass(1); } });
 
 /* 대전하기: 상대 고르기 → (비디오 화면, 그림 불러오기) → 덱 고르기 → 싸우기 */
-let myDeck = DECKS[0], level = 1, friendDeck = DECKS[1], aiDeck = null, duel = false, far = false, turnTo = 0; const battle = createBattle($('arena'), thumb, ready, () => { document.body.classList.remove('fighting'); if (moving) return; if (touring) return change('switch', () => { document.body.classList.add('beat'); trip.open(trip.stage); }, () => { touring = false; trip.after(); }); if (webGame) { webGame = false; change('switch', () => { if (hv.hall.room && !hv.hall.room.match) { far = true; duel = false; document.body.classList.add('prep'); lineup(); lobby.setMode?.('battle'); } else { lobby.setMode?.('ring'); lobby.fit?.(); } }, () => hv.after()); return; } lobby.setMode?.('ring'); lobby.fit?.(); filmCheck(); });
+let myDeck = DECKS[0], level = 1, friendDeck = DECKS[1], aiDeck = null, duel = false, far = false, turnTo = 0; const battle = createBattle($('arena'), thumb, ready, () => { document.body.classList.remove('fighting'); if (moving) return; if (touring) return change('switch', () => { document.body.classList.add('beat'); trip.open(trip.stage); }, () => { touring = false; trip.after(); }); if (webGame) { webGame = false; change('switch', () => { if (hv.hall.room && !hv.hall.room.match) { far = true; duel = false; document.body.classList.add('prep'); lineup(); lobby.setMode?.('battle'); } else { lobby.setMode?.('ring'); lobby.fit?.(); } }, () => hv.after()); return; } lobby.setMode?.('ring'); lobby.fit?.(); filmCheck(); if (teaching) { const won = teaching === 2; teaching = 0; if (won) setTimeout(lobbyTour, 700); } });
 const builder = createBuilder({ have, owned, store, watch, pour, onBattle(id) { store.set('mydeck', id); $('battle').click(); } }); $('build').onclick = () => builder.open();
 // 싸울 수 있는 내 덱: 상자를 뜯어서 얻은 덱과 직접 만든 덱(사용자 결정). AI는 아무 덱이나 쓴다
 const mineOnly = d => !!d && !d.ai && (d.mine || opened[d.id] > 0), myDecks = () => decks().filter(d => mineOnly(d) && d.ok !== false);
 const frame1 = () => new Promise(r => setTimeout(r)), decks = () => [...builder.list(), ...DECKS], foe = () => store.get('friend') || '친구';
 let touring = false; // 역사 여행의 한 판을 싸우는 중
-$('battle').onclick = () => { if (!myDecks().length) { toast('가진 덱이 없어요. 시작 덱을 먼저 뜯어 보세요'); purse.need(); return giveStart(); } document.body.classList.add('choose'); $('vs-trip').querySelector('small').textContent = trip.line(); filmCheck(); $('vs-ai').focus({ preventScroll: true }); };
+// 튜토리얼: 정해진 카드로 하는 연습 대전 뒤에 로비를 둘러본다. teaching: 1 배우는 중, 2 끝까지 마침
+let teaching = 0; const guide = window.guide = createGuide(), lesson = window.lesson = createLesson(guide), TAUGHT = 300; // 처음 마쳤을 때만 받는 엽전
+function teach() { if (changing) return; $('teach-d').close(); const [a, b] = lessonDecks(), kinds = [...new Set([...a, ...b])]; if (store.get('taught') !== 'done') store.set('taught', 'seen'); change('switch', () => { document.body.classList.remove('choose'); document.body.classList.add('fighting'); lobby.setMode?.('battle'); teaching = 1; battle.start(a, b, { level: 0, sharp: true, name: nick, lesson }); }, undefined, { page: true, async wait() { await Promise.all(kinds.map(i => ready(CARDS[i]))); for (const i of kinds) { thumb(CARDS[i]); await frame1(); } } }); }
+function lobbyTour() { if (document.body.classList.contains('fighting') || changing || document.querySelector('dialog[open]')) return; const at = id => () => $(id); guide.tour([
+  { t: '카드 뽑기', p: '엽전으로 카드팩과 덱 상자를 뜯어 새 카드를 모아요.', to: at('packs') }, { t: '내 카드', p: '모은 카드를 크게 보고, 로비에 세울 카드도 골라요.', to: at('mine') }, { t: '덱 만들기', p: '가진 카드로 나만의 60장 덱을 만들어요.', to: at('build') },
+  { t: '엽전 벌기', p: '리듬 게임, 활쏘기, 감옥탈출, 과거 시험을 하고 엽전을 벌어요.', to: at('earn') }, { t: '장터 가게', p: '엽전으로 원하는 카드를 골라 살 수 있어요.', to: at('stall') }, { t: '대전하기', p: '이제 진짜로 겨뤄 볼 차례예요. 처음에는 역사 여행이나 쉬운 AI부터 해 보세요!', to: at('battle') }], () => $('battle').focus({ preventScroll: true })); }
+$('vs-learn').onclick = $('teach-yes').onclick = () => teach(); $('teach-no').onclick = () => { store.set('taught', 'seen'); $('teach-d').close(); $('battle').click(); }; $('teach-d').addEventListener('close', () => { if (store.get('taught') === 'new') store.set('taught', 'seen'); });
+$('battle').onclick = () => { if (!myDecks().length) { toast('가진 덱이 없어요. 시작 덱을 먼저 뜯어 보세요'); purse.need(); return giveStart(); } if (store.get('taught') === 'new') return $('teach-d').showModal(); document.body.classList.add('choose'); $('vs-trip').querySelector('small').textContent = trip.line(); filmCheck(); $('vs-ai').focus({ preventScroll: true }); };
 const unchoose = () => { document.body.classList.remove('choose'); filmCheck(); $('battle').focus({ preventScroll: true }); }; $('vs-back').onclick = unchoose;
 addEventListener('keydown', e => { if (e.key === 'Escape' && !changing && !document.querySelector('dialog[open]')) { if (document.body.classList.contains('choose')) unchoose(); else if (document.body.classList.contains('prep')) $('prep-back').click(); } });
 // 덱 상자 그림: 한 번 그려 두고 다시 쓴다
@@ -406,7 +413,7 @@ const heard = l => { if (l) disk.set('song', JSON.stringify(l)); const t = music
 let music = null; music = createMusic(disk.get('music'), (() => { try { return JSON.parse(disk.get('song')) || {}; } catch { return {}; } })(), heard); $('song-next').onclick = () => { if (music.title) music.next(); };
 const tuneOf = b => b.matches('.intro,.beating') ? '' : b.matches('.fighting,.prep,.aiming') ? 'battle' : 'walk'; let scene = null;
 const listen = () => { const n = tuneOf(document.body); if (n !== scene) { scene = n; music.scene(n); } }; new MutationObserver(listen).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-$('arena').addEventListener('pay', e => { const l = purse.reward(e.detail.won, e.detail.net); $('over-p').hidden = false; $('over-p').textContent = `엽전 ${won(l.reduce((s, [, n]) => s + n, 0))}냥을 받았어요${l.length > 1 ? ` (${l.map(([t, n]) => `${t} ${n}냥`).join(', ')})` : ''}`; if (touring) { const t = trip.result(e.detail); if (t) $('over-p').append(document.createElement('br'), t); } });
+$('arena').addEventListener('pay', e => { if (teaching) { teaching = e.detail.won ? 2 : 1; const fresh = e.detail.won && store.get('taught') !== 'done'; if (fresh) { purse.earn(TAUGHT); store.set('taught', 'done'); } $('over-p').hidden = false; $('over-p').textContent = `${fresh ? `상으로 엽전 ${TAUGHT}냥을 받았어요. ` : ''}대전 중에 카드를 누르면 설명을 볼 수 있어요.`; return; } const l = purse.reward(e.detail.won, e.detail.net); $('over-p').hidden = false; $('over-p').textContent = `엽전 ${won(l.reduce((s, [, n]) => s + n, 0))}냥을 받았어요${l.length > 1 ? ` (${l.map(([t, n]) => `${t} ${n}냥`).join(', ')})` : ''}`; if (touring) { const t = trip.result(e.detail); if (t) $('over-p').append(document.createElement('br'), t); } });
 $('arena').addEventListener('fight', () => music.scene('battle')); $('arena').addEventListener('result', e => music.once(e.detail ? 'win' : 'lose')); window.music = music;
 function loudness(pick) {
   if (pick) { disk.set('music', pick); music.set(pick); } const now = LOUD.some(l => l[0] === disk.get('music')) ? disk.get('music') : 'mid';
@@ -444,7 +451,7 @@ $('filmon').onchange = e => { disk.set('film', e.target.checked ? 'on' : 'off');
 /* 첫 화면과 저장 칸 */
 const readJSON = (k, or) => { try { return JSON.parse(store.get(k)) || or; } catch { return or; } };
 function enter(n) { // n번 칸의 기록을 불러와 로비로 들어간다
-  slot = n; readCards(); purse.load(disk.get(`${n}.owned`) == null); faces = readJSON('faces', {}); opened = readJSON('decks', {}); nick = store.get('nick') || `플레이어${n}`; level = store.get('level') === '0' ? 0 : 1; kind = SHELF.find(d => d.id === store.get('pack')) || packOf(store.get('pack')); tab = 'all'; era = ''; $('find').value = '';
+  slot = n; if (disk.get(`${n}.owned`) == null) store.set('taught', 'new'); readCards(); purse.load(disk.get(`${n}.owned`) == null); faces = readJSON('faces', {}); opened = readJSON('decks', {}); nick = store.get('nick') || `플레이어${n}`; level = store.get('level') === '0' ? 0 : 1; kind = SHELF.find(d => d.id === store.get('pack')) || packOf(store.get('pack')); tab = 'all'; era = ''; $('find').value = '';
   store.set('owned', JSON.stringify(have)); store.set('at', Date.now()); builder.load(); main = myMain(); readStage(); lobby.setCards(stage); lobby.select(stage.includes(main) ? main : stage[0]); caption(shown); profile();
   lobby.setMode?.('ring'); document.body.classList.remove('title', 'slots', 'picked'); lobby.fit?.(); filmCheck(); if (!canSave) toast(window.makeRoom ? '이 브라우저는 모은 카드를 저장하지 못해요. 끄기 전에 설정에서 저장 파일을 받아 두세요.' : '이 브라우저는 모은 카드를 저장하지 못해요. 창을 닫으면 사라져요.');
 }
