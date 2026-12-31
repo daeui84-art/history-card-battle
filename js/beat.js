@@ -175,9 +175,9 @@ export function createBeat(root, { store, disk, earn, volume, quiet, onPlay, onL
   }
   // 무너지는 길(사용자 요청 12-31): 지나온 칸은 그대로 남아 있다가, 서로 붙어 있던 칸이 차례로 떨어져 나와 통째로 아래로 떨어지며 사라진다(조각나 터지는 것은 사용자가 뺌). 몇 칸은 조금 더 버틴다
   const dice = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); }, CRACK = .14, FALL = 1;
-  function doom() { // 칸마다 무너지기 시작하는 때
-    const T = road.tiles, n = T.length - 1, die = new Float64Array(n + 1).fill(1e9), big = song.crumble; let i = 0; while (i < n) { const b = big.find(b => i >= b[0] && i < b[1]); if (b) { const m = T.slice(b[0], b[1]), x = m.reduce((s, p) => s + p.x, 0) / m.length, y = m.reduce((s, p) => s + p.y, 0) / m.length; for (let k = b[0]; k < b[1]; k++) die[k] = T[b[2]].t + Math.hypot(T[k].x - x, T[k].y - y) * .05 + dice(k, 1) * .1; i = b[1]; continue; }
-      let e = Math.min(n, i + 6 + Math.floor(dice(i, 0) * 7)); for (const b of big) if (i < b[0] && e > b[0]) e = b[0]; const at = T[Math.min(n, e + 5)].t; for (let k = i; k < e; k++) die[k] = at + (k - i) * .035 + dice(k, 1) * .1 + (dice(k, 2) < .22 ? .3 + dice(k, 3) * .35 : 0); i = e; } return die;
+  function doom() { // 칸마다 떨어질 준비를 시작하는 때. 떨어지는 순간은 언제나 노래의 박에 맞는다(사용자 요청 12-31): 박마다 한 무리씩 함께 떨어지고, 몇 칸은 한 박 더 버틴다. 큰 덩어리(꽃잎)는 반 박마다 한 색씩
+    const T = road.tiles, n = T.length - 1, q = road.q, up = (s, u) => Math.ceil(s / u - 1e-6) * u, die = new Float64Array(n + 1).fill(1e9); let last = 0; for (let i = 0; i < n; i++) { const b = song.crumble.find(b => i >= b[0] && i < b[1]); if (b) { const part = song.paint.filter(p => p[1] > b[0] && p[0] < b[1]).findIndex(p => i >= p[0] && i < p[1]); die[i] = up(T[b[2]].t, q) + part * q / 2 - CRACK; continue; }
+      last = Math.max(last, up(Math.max(T[i].t + q * 2.5, T[Math.min(n, i + 8)].t), q)); die[i] = last + (dice(i, 2) < .2 ? q : 0) - CRACK; } return die;
   }
   function ruin(t, lean) { // 지나온 칸: 붙어 있는 칸, 흔들리며 틈이 벌어지는 칸, 떨어지는 칸
     const T = road.tiles, die = road.die ||= doom(), sn = Math.sin(lean), cs = Math.cos(lean), far = Math.max(W, H) * .75, fly = []; for (let i = Math.max(0, at - 170); i < at; i++) { const p = T[i], a = t - die[i]; if (a > CRACK + FALL || calm && a > .4 || Math.abs(X(p.x) - W / 2) > far || Math.abs(Y(p.y) - H * .52) > far) continue; if (a < 0) slab(i, .6); else if (calm) slab(i, .6 * (1 - a / .4)); else fly.push(i); }
