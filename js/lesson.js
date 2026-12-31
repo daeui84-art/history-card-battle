@@ -39,18 +39,22 @@ export function createLesson(guide) {
   const me = () => g.s[0], king = () => all(me()).find(u => topOf(u).name === '단군왕검'), foes = () => row(g.s[1]), hit = u => { const k = topOf(u).moves.findIndex((_, k) => g.usable(me(), k, u)); return k < 0 ? null : g.targets(g.s[1], u, k)[0]; };
   const good = (u, k) => { const f = me().field, n = f.indexOf(u), t = f[k]; f[k] = u; f[n] = t; try { return !!hit(u); } finally { f[n] = u; f[k] = t; } }, kingEl = () => kit.unit(king()), foeEl = () => kit.unit(king() && hit(king()) || foes()[0]), cell = () => { const u = king(), k = u && g.steps(u).find(k => good(u, k)); return k == null ? null : kit.seat(0, k); };
   const plan = () => [
-    { t: '카드 대전을 배워 볼까요?', p: '상대 카드를 쓰러뜨려 점수를 모으는 놀이예요. 직접 해 보면 3분이면 배워요.', go: '시작하기' },
+    { t: '카드 대전을 배워 볼까요?', p: '상대 카드를 쓰러뜨려 점수를 모으는 놀이예요. 직접 해 보면 4분이면 배워요.', go: '시작하기' },
     { do: 'first', t: '첫 카드를 놓아요', p: '왼쪽 손에 든 단군왕검 카드를 잡아서, 빛나는 칸까지 끌어다 놓으세요.', from: () => kit.held(KING), to: () => kit.seat(0, 1) },
     { do: 'place', ok: i => i === WING, t: '벤치에도 한 장 놓아요', p: '라이트 형제 카드를 벤치로 끌어다 놓으세요. 벤치는 다음에 싸울 카드가 기다리는 자리예요.', from: () => kit.held(WING), to: () => kit.seat(0, 6), line: false },
     { do: 'attach', ok: u => u === king(), t: '기력을 붙여요', p: '기술을 쓰려면 기력이 필요해요. 기력 카드를 단군왕검 위에 끌어다 놓으세요. 한 차례에 한 장만 붙일 수 있어요.', from: () => kit.held(ENERGY), to: kingEl },
     { do: 'end', t: '차례를 마쳐요', p: '맨 처음 차례에는 공격할 수 없어요. 차례 마치기를 누르세요.', to: () => kit.root.querySelector('#done') },
+    { t: '이건 진화 카드예요', p: '왼쪽 위 작은 그림이 이전 단계예요. 그래서 빈칸에는 못 놓고, 내 단군왕검 위에만 놓을 수 있어요.', go: '다음', to: () => kit.held(KING2), also: kingEl },
+    { t: '놓은 차례에는 진화할 수 없어요', p: '단군왕검은 지난 차례에 놓았으니 이제 진화할 수 있어요. 자기 첫 차례에도 진화할 수 없어요.', go: '알겠어요', to: kingEl },
     { do: 'grow', t: '카드를 진화시켜요', p: '활약 카드를 단군왕검 위에 끌어다 놓으세요. 체력이 늘고 기술이 세져요.', from: () => kit.held(KING2), to: kingEl },
+    { t: '진화는 한 차례에 한 번이에요', p: '방금 진화한 카드는 다음 내 차례에 위업으로 또 진화할 수 있어요. 다른 카드는 이번 차례에도 진화할 수 있어요. 받은 피해와 붙인 기력은 그대로 남아요.', go: '알겠어요', to: kingEl },
     { do: 'use', ok: i => i === RICE, t: '아이템을 써요', p: '주먹밥을 판 가운데로 끌어다 놓으세요. 다친 카드를 회복하고 기력 카드도 한 장 가져와요. 아이템은 몇 장이든 쓸 수 있어요.', from: () => kit.held(RICE), to: kingEl },
+    { t: '카드마다 쓰는 횟수가 달라요', p: '아이템과 도구는 한 차례에 몇 장이든 써요. 지원과 장소는 한 장씩만 써요. 도구는 인물 한 장에 하나만 붙어요.', go: '알겠어요' },
     { do: 'attach', ok: u => u === king(), t: '기력을 한 장 더 붙여요', p: '단군왕검의 첫 번째 기술에는 기력이 2개 필요해요.', from: () => kit.held(ENERGY), to: kingEl },
     { t: '공격 범위를 보세요', p: '카드마다 때릴 수 있는 칸이 달라요. 화살표가 가리키는 칸이 지금 닿는 곳이에요. 단군왕검은 바로 앞 카드를 때려요.', go: '알겠어요', from: kingEl, to: foeEl },
     { do: 'attack', t: '이제 공격해요!', p: '단군왕검을 잡아서 상대 카드 위에 놓으세요. 올려놓으면 입힐 피해가 빨간 숫자로 보여요. 공격하면 내 차례가 끝나요.', from: kingEl, to: foeEl },
-    { t: '1점을 얻었어요!', p: '상대 카드를 쓰러뜨리면 점수를 얻어요. 7점을 먼저 모으거나, 상대 카드를 모두 쓰러뜨리면 이겨요. 센 카드는 2점이나 3점이에요.', go: '다음', to: () => kit.root.querySelector('#mybar .pts') },
-    { do: 'step', ok: (u, k) => u === king() && good(u, k), t: '자리를 옮겨요', p: '남은 상대가 바로 앞에 없어서 닿지 않아요. 단군왕검을 빛나는 옆 칸으로 끌어서 옮기세요. 한 차례에 한 번 할 수 있어요.', from: kingEl, to: cell, also: foeEl },
+    { t: '1점을 얻었어요!', p: '상대 카드를 쓰러뜨리면 점수를 얻어요. 7점을 먼저 모으거나, 상대 카드를 모두 쓰러뜨리면 이겨요. 위업은 2점, 합심은 3점이에요. 30장 빠른 대전은 4점이면 이겨요.', go: '다음', to: () => kit.root.querySelector('#mybar .pts') },
+    { do: 'step', ok: (u, k) => u === king() && good(u, k), t: '자리를 옮겨요', p: '남은 상대가 바로 앞에 없어서 닿지 않아요. 단군왕검을 빛나는 옆 칸으로 끌어서 옮기세요. 한 차례에 한 번 할 수 있고 기력은 안 들어요.', from: kingEl, to: cell, also: foeEl },
     { do: 'attack', t: '마지막 공격이에요', p: '이제 닿아요. 단군왕검을 상대 카드 위에 놓아 끝내세요!', from: kingEl, to: foeEl }];
   const step = () => steps[at], next = () => { at++; guide.hide(); }, WHY = '지금은 손가락이 알려 주는 것을 따라 해 보세요';
   function tick() {

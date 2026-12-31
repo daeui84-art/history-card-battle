@@ -9,7 +9,7 @@ const rand = () => Math.floor(Math.random() * 2 ** 31), tag = () => Array.from(c
 
 export function createHall(cards) {
   const Peer = window.PeerJS, option = window.PEER_SERVER || {}, uid = tag(), key = tag(), lines = new Set(); let self = null, opening = null, mine = { name: '', deck: [], deckName: '' };
-  const goodDeck = l => Array.isArray(l) && l.length === 60 && l.every(i => Number.isInteger(i) && i >= 0 && i < cards), good = m => m.v === VER && goodDeck(m.deck);
+  const goodDeck = l => Array.isArray(l) && (l.length === 60 || l.length === 30) && l.every(i => Number.isInteger(i) && i >= 0 && i < cards), good = m => m.v === VER && goodDeck(m.deck);
   const api = { room: null, link: null, rooms: [], waiting: 0, queued: 0, onroom() {}, onlist() {}, onstart() {}, onclose() {}, onmatch() {}, onqueue() {}, uid };
 
   /* ---------- 기기 사이의 길 ---------- */
@@ -52,7 +52,7 @@ export function createHall(cards) {
   /* ---------- 내가 방장일 때 ---------- */
   let H = null; const share = m => { for (const p of H.people) p.line?.send(m); };
   function view() { // 모두가 보는 방의 모습
-    const r = { code: H.code, open: H.open, match: H.match, host: uid, seats: [...H.seats], playing: !!H.game && !H.game.over, people: H.people.map(p => ({ id: p.id, name: p.name, deckName: p.deckName, away: !!p.away })) }; return r;
+    const r = { code: H.code, open: H.open, match: H.match, host: uid, seats: [...H.seats], playing: !!H.game && !H.game.over, people: H.people.map(p => ({ id: p.id, name: p.name, deckName: p.deckName, of: p.deck.length, away: !!p.away })) }; return r;
   }
   function publish(fill) { if (!H) return; if (fill) seat(); share({ t: 'room', r: view() }); api.room = view(); feel(); api.onroom(); announce(); }
   const seat = () => { const has = id => H.people.some(p => p.id === id); H.seats = H.seats.map(id => has(id) ? id : null); for (const p of H.people) { if (H.seats.includes(p.id) || H.off.has(p.id)) continue; const k = H.seats.indexOf(null); if (k >= 0) H.seats[k] = p.id; } }; // 빈자리는 온 차례대로 채운다
@@ -83,7 +83,7 @@ export function createHall(cards) {
   }
   const pack = g => ({ sid: g.sid, seed: g.seed, names: g.names, decks: g.decks, ids: g.ids, log: g.log });
   function start() { // 방장이 고른 두 사람의 판을 연다
-    const two = H?.seats.map(id => H.people.find(p => p.id === id)); if (!two || two.some(p => !p || p.away) || H.game && !H.game.over) return false; const names = two.map(p => p.name); if (names[0] === names[1]) names[1] += ' 2';
+    const two = H?.seats.map(id => H.people.find(p => p.id === id)); if (!two || two.some(p => !p || p.away) || two[0].deck.length !== two[1].deck.length || H.game && !H.game.over) return false; const names = two.map(p => p.name); if (names[0] === names[1]) names[1] += ' 2';
     const g = H.game = { sid: rand(), seed: rand(), names, decks: two.map(p => p.deck), ids: two.map(p => p.id), log: [], count: [0, 0], over: false }; share({ t: 'start', g: pack(g) }); publish(); begin(g, m => H && heard(H.people[0], m)); return true;
   }
   function choose(id) { // 싸울 사람을 고르거나 뺀다
@@ -101,13 +101,13 @@ export function createHall(cards) {
       l.onmsg = m => { if (G !== g) return;
         if (m.t === 'room' && obj(m.r) && Array.isArray(m.r.people)) { const first = !api.room; api.room = clean(m.r); clearTimeout(late); ok('ok'); if (api.link && first === false) feel(); api.onroom(); if (first) announce(); }
         else if (m.t === 'bye') { bye = ['old', 'full', 'out', 'closed'].includes(m.why) ? m.why : 'none'; l.close(); }
-        else if (m.t === 'start' && obj(m.g) && api.room) { const g = m.g; if (!Array.isArray(g.decks) || g.decks.length !== 2 || !g.decks.every(goodDeck) || !Number.isInteger(g.sid) || !Number.isInteger(g.seed) || !Array.isArray(g.ids) || !Array.isArray(g.names) || api.link?.sid === g.sid) return; g.names = g.names.map(n => text(n, 10) || '친구'); begin(g, up); }
+        else if (m.t === 'start' && obj(m.g) && api.room) { const g = m.g; if (!Array.isArray(g.decks) || g.decks.length !== 2 || !g.decks.every(goodDeck) || g.decks[0].length !== g.decks[1].length || !Number.isInteger(g.sid) || !Number.isInteger(g.seed) || !Array.isArray(g.ids) || !Array.isArray(g.names) || api.link?.sid === g.sid) return; g.names = g.names.map(n => text(n, 10) || '친구'); begin(g, up); }
         else if (m.t === 'log' && api.link?.sid === m.sid) api.link.feed(m.n, m.e);
         else if (m.t === 'end' && api.link?.sid === m.sid) api.link.gone('left', m.lose);
         else if (m.t === 'go') g.more.go?.(); };
       l.send({ t: 'hi', id: uid, key, v: VER, name: mine.name, deck: mine.deck, deckName: mine.deckName, tag: g.more.tag, sid: k?.sid, got: k?.got }); setTimeout(() => k?.sid && api.link === k && k.resend(), 0); });
   }
-  const clean = r => ({ code: text(r.code, 8), open: !!r.open, match: !!r.match, host: r.host, seats: Array.isArray(r.seats) ? r.seats.slice(0, 2) : [], playing: !!r.playing, people: r.people.slice(0, MAX).filter(obj).map(p => ({ id: p.id, name: text(p.name, 8) || '친구', deckName: text(p.deckName, 20), away: !!p.away })) });
+  const clean = r => ({ code: text(r.code, 8), open: !!r.open, match: !!r.match, host: r.host, seats: Array.isArray(r.seats) ? r.seats.slice(0, 2) : [], playing: !!r.playing, people: r.people.slice(0, MAX).filter(obj).map(p => ({ id: p.id, name: text(p.name, 8) || '친구', deckName: text(p.deckName, 20), of: p.of === 30 ? 30 : 60, away: !!p.away })) });
   async function back(g) { // 끊기면 다시 잇는다
     api.link?.tell('cut'); for (const end = Date.now() + GRACE; G === g && Date.now() < end;) { const r = await ensure().then(() => knock(g), () => 'fail'); if (G !== g || r === 'ok') return; if (r === 'out' || r === 'full' || r === 'old') return lost(r); await wait(2000); } if (G === g) lost('lost');
   }
@@ -119,7 +119,7 @@ export function createHall(cards) {
 
   /* ---------- 광장: 방 목록과 랜덤 대전 줄 ---------- */
   let K = null, shops = new Map(), busy = false, looking = false, want = false, skip = [], pair = null, scan = 0; const need = () => looking || want || !!(H?.open);
-  const announce = () => { const m = { t: 'here', v: VER, peer: self?.id, want, look: looking, skip, room: H?.open ? { code: H.code, name: mine.name, n: H.people.length, playing: !!H.game && !H.game.over } : null }; for (const l of shops.values()) l.send(m); if (need() && !shops.size) plaza(); };
+  const announce = () => { const m = { t: 'here', v: want && !H?.open && mine.deck.length === 30 ? VER + '-30' : VER, /* 랜덤 대전은 버전이 같은 사람끼리 짝짓는다. 30장 덱은 30장 덱끼리 */ peer: self?.id, want, look: looking, skip, room: H?.open ? { code: H.code, name: mine.name, n: H.people.length, playing: !!H.game && !H.game.over } : null }; for (const l of shops.values()) l.send(m); if (need() && !shops.size) plaza(); };
   function visitShop(n, l) { shops.set(n, l); l.rooms = []; l.wait = 0; l.onclose = () => { if (shops.get(n) !== l) return; shops.delete(n); merge(); if (need()) setTimeout(plaza, 300); }; l.onmsg = m => { if (m.t === 'list' && Array.isArray(m.rooms)) { l.rooms = m.rooms.slice(0, 60).filter(r => obj(r) && /^\d{6}$/.test(r.code)).map(r => ({ code: r.code, name: text(r.name, 8) || '친구', n: r.n | 0, playing: !!r.playing, old: r.v !== VER })); l.wait = m.wait | 0; merge(); } else if (m.t === 'match') matched(m); }; }
   const merge = () => { const all = new Map(); let w = 0; for (const l of shops.values()) { for (const r of l.rooms) if (r.code !== H?.code) all.set(r.code, r); w = Math.max(w, l.wait); } api.rooms = [...all.values()]; api.waiting = w; api.onlist(); };
   async function plaza() { // 광장을 찾아가고, 아무도 맡지 않았으면 내가 맡는다

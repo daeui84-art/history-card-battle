@@ -131,8 +131,28 @@ const print = (name, version = 0) => { const b = BASE.find(b => b.name === name)
 for (const d of DECKS) d.deck = true;
 export const SHELF = DECKS.filter(d => !d.ai && !d.gift); // 뽑기에 놓는 덱 상자
 const read = t => { const [, name, n] = t.match(/^(.*?)(\d(?:-\d)*)?$/) || []; return [name.replaceAll('_', ' '), (n || '1').split('-').map(Number)]; };
-// 덱에 든 카드: [카드 번호, 장수]. 모두 60장
-export const listOf = d => d.cards ||= (l => [...l, [ENERGY, 60 - l.reduce((s, [, n]) => s + n, 0)]])([...d.men.split(' ').flatMap(t => { const [name, n] = read(t); return n.map((k, v) => [print(name, [0, 1, 3][v]), k]); }), ...d.rest.split(/[ /]+/).map(t => { const [name, [k]] = read(t); return [print(name), k]; })]);
+// 덱에 든 카드: [카드 번호, 장수]. 60장 덱은 모두 60장, 30장 덱(whole이 있는 덱)은 모두 30장
+export const listOf = d => d.cards ||= d.whole ? halve(d.whole) : (l => [...l, [ENERGY, 60 - l.reduce((s, [, n]) => s + n, 0)]])([...d.men.split(' ').flatMap(t => { const [name, n] = read(t); return n.map((k, v) => [print(name, [0, 1, 3][v]), k]); }), ...d.rest.split(/[ /]+/).map(t => { const [name, [k]] = read(t); return [print(name), k]; })]);
+// 30장 덱(사용자 요청 12-31: 빨리 끝나는 30장 덱 전투, 덱은 60장과 30장 따로). 60장 덱의 두 주인공과 앞에 적힌 인물부터 줄여 담아, 그 상자를 가진 사람은 30장 덱도 쓸 수 있다
+const SHORT = { // 줄이기만 하면 너무 약하거나 센 덱은 따로 짠다(작업/quick-tune.mjs로 고름)
+  'd-sejong': { men: '세종대왕2-1-1 정도전2-1 황희2 박연2-1', rest: '훈민정음_해례본 자격루 / 경복궁 / 언월도 여의주 / 집현전_학사들 신문고 훈민정음_반포' },
+  'k-three': { men: '제갈량2-2-1 관우2-1 화타2 손권2 장비2', rest: '증기_기관 쑥과_마늘 / 만리장성 / 청룡검 / 과거_시험 신문고' },
+  'k-folk': { men: '전봉준2-2-1 바우덕이2-1-1 숯장이1 뱃사공2', rest: '증기_기관 측우기 쑥과_마늘 / 폼페이 / 언월도 / 두레 진대법 훈련도감' },
+  'd-capone': { men: '알_카포네2-2 은행가2 소매치기2-1 도둑2-1', rest: '송나라_지폐 다이너마이트 증기_기관 쑥과_마늘 / 자유의_여신상 / 여의주 / 신문고 흉년 와신상담 과거_시험' },
+  'k-heal': { men: '나이팅게일2-1 이태석2-1 장기려2 지석영2 허준2-1', rest: '페니실린 쑥과_마늘 동의보감 / 산치_대탑 / 부적 약주머니 / 신문고 진대법 명예혁명 과거_시험' },
+  'd-edison': { men: '에디슨2-2-1 와트2-1 라이트_형제2 맥스웰2-1', rest: '축음기 전화기 다이너마이트 / 자유의_여신상 / 물산_장려_운동 신문고 산업_혁명 대장간' },
+  'd-yi': { men: '이순신2-2 뱃사공2 문무왕2-1 수군2', rest: '화차 비격진천뢰 거북선 동의보감 / 한산도 / 언월도 두정갑 / 신문고 유인_작전' },
+  'k-gun': { men: '홍범도2-1-1 나폴레옹2-1-1 의병2 전차병2 포수2', rest: '화차 증기_기관 쑥과_마늘 / 초지진 / 훈련도감 유레카 신문고' },
+  'd-alex': { men: '알렉산드로스2-1 카이사르2-2 검투사2-1 스파르타_전사2', rest: '글라디우스 월계관 트로이_목마 로마_주사위 / 페르세폴리스 / 유레카 과거_시험 헬레니즘' },
+  'a-voyage': { men: '카메하메하_1세2-2-2 베링2-1 릴리우오칼라니2 샹플랭2-1', rest: '나침반 세계_지도첩 육분의 쑥과_마늘 / 베네치아 / 삼지창 / 유레카 신문고' }
+};
+function halve(d) {
+  const s = SHORT[d.id] || d.short; if (s) return (l => [...l, [ENERGY, 30 - l.reduce((s, [, n]) => s + n, 0)]])([...s.men.split(' ').flatMap(t => { const [name, n] = read(t); return n.map((k, v) => [print(name, [0, 1, 3][v]), k]); }), ...s.rest.split(/[ /]+/).map(t => { const [name, [k]] = read(t); return [print(name), k]; })].filter(([, n]) => n)); // 승률이 너무 낮거나 높아 따로 짠 덱
+  const out = new Map(), add = (i, n) => { if (n > 0) out.set(i, (out.get(i) || 0) + n); }, lines = d.men.split(' ').map(read), size = () => [...out.values()].reduce((a, b) => a + b, 0), rest = d.rest.split(' / ').map(g => g.split(' ').map(t => { const [name, [k]] = read(t); return [print(name), k]; }));
+  lines.forEach(([name, n], at) => { const most = at < 2 ? [2, at ? 1 : 2, 1] : [2, 1, 0]; if (size() < 13) n.forEach((k, v) => add(print(name, [0, 1, 3][v]), Math.min(k, most[v]))); });
+  const [items = [], places = [], gears = [], helps = []] = rest, take = (l, n) => { for (const most of [1, 2]) for (const [i, k] of l) { const has = out.get(i) || 0; if (n > 0 && has < Math.min(most, k)) { add(i, 1); n--; } } }; take(helps, 3); take(items, 3); take(gears, 1); take(places, 1); add(ENERGY, 30 - size()); return [...out];
+}
+export const QUICK = DECKS.map(d => ({ ...d, id: d.id + '-30', whole: d, of: 30 }));
 export const allOf = d => listOf(d).flatMap(([i, n]) => Array(n).fill(i));
 export function showOf(d) { // 합친 덱을 한 장씩 넘겨 볼 때의 차례: 묶음 맨 위 카드 두 장 뒤에 나머지 58장을 섞는다
   const first = tops(d), rest = allOf(d); for (const i of first) rest.splice(rest.indexOf(i), 1);
@@ -141,7 +161,7 @@ export function showOf(d) { // 합친 덱을 한 장씩 넘겨 볼 때의 차례
 const peak = d => d.plain ? 1 : 3; // plain: 침략자와 독재자의 덱. 상자와 묶음 맨 위에는 악행 카드를 두고 꾸미지 않는다
 export const tops = d => [print(d.star, peak(d)), print(d.mate, peak(d))]; // 30장 묶음 두 개의 맨 위 카드
 export const faceOf = d => CARDS[d.top ?? print(d.star, peak(d))];
-export const deckText = d => { const n = {}; for (const [i, k] of listOf(d)) { const c = i === ENERGY ? '기력' : { item: '아이템', place: '장소', gear: '도구', help: '지원' }[CARDS[i].kind] || '인물'; n[c] = (n[c] || 0) + k; } return `${d.plan}\n뽑기가 아니라 정해진 60장이 들어 있어요: ${Object.entries(n).map(([t, k]) => `${t} ${k}장`).join(', ')}\n${d.men.split(' ').map(t => read(t)[0]).join(', ')}`; };
+export const deckText = d => { const n = {}; for (const [i, k] of listOf(d)) { const c = i === ENERGY ? '기력' : { item: '아이템', place: '장소', gear: '도구', help: '지원' }[CARDS[i].kind] || '인물'; n[c] = (n[c] || 0) + k; } return `${d.plan}\n뽑기가 아니라 정해진 60장이 들어 있어요(30장 대전용 덱도 함께 쓸 수 있어요): ${Object.entries(n).map(([t, k]) => `${t} ${k}장`).join(', ')}\n${d.men.split(' ').map(t => read(t)[0]).join(', ')}`; };
 
 const put = (c, t, x, y, size, fill, edge, max) => { c.font = `${size}px ${FONT}`; c.lineJoin = 'round'; c.lineWidth = size * .2; c.strokeStyle = edge; c.strokeText(t, x, y, max); c.fillStyle = fill; c.fillText(t, x, y, max); };
 function cracks(c, w, h) { // 금이 간 돌벽

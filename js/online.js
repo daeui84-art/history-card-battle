@@ -3,13 +3,13 @@
 import { STAMP } from './stamp.js';
 
 const rand = () => Math.floor(Math.random() * 2 ** 31), text = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
-const goodDeck = (l, size) => Array.isArray(l) && l.length === 60 && l.every(i => Number.isInteger(i) && i >= 0 && i < size);
+const goodDeck = (l, size) => Array.isArray(l) && (l.length === 60 || l.length === 30) && l.every(i => Number.isInteger(i) && i >= 0 && i < size);
 export const seeded = n => () => { n = n + 0x6D2B79F5 | 0; let t = Math.imul(n ^ n >>> 15, 1 | n); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; // 두 기기에서 똑같이 나오는 무작위 수
 
 export function createOnline(cards) { // cards: 카드가 모두 몇 장인지
   let room = null, opening = null, state = null, watch = null, link = null; const put = s => { state = s; return room?.presence({ duel: s }).catch(() => {}); };
   const others = () => room ? room.peers().filter(p => !p.sameTab && p.kind !== 'agent') : [], me = () => room?.peers().find(p => p.sameTab)?.peer, duelOf = p => p?.presence?.duel && typeof p.presence.duel === 'object' ? p.presence.duel : null;
-  const rooms = () => others().map(p => ({ peer: p.peer, d: duelOf(p) })).filter(({ d }) => d?.st === 'open').map(({ peer, d }) => ({ peer, name: text(d.n, 8) || '친구', old: d.v !== STAMP }));
+  const rooms = () => others().map(p => ({ peer: p.peer, d: duelOf(p) })).filter(({ d }) => d?.st === 'open').map(({ peer, d }) => ({ peer, name: text(d.n, 8) || '친구', old: d.v !== STAMP, of: d.of === 30 ? 30 : 60 }));
   function look() { link?.look(); watch?.(); }
   async function connect() { // 이을 수 없는 화면이면 false. window.makeRoom은 HTML 파일로 묶은 게임에만 있다
     if (room) return true; opening ||= (async () => { const r = window.makeRoom ? await window.makeRoom() : await window.claude?.use?.('room').catch?.(() => null); if (!r) return false; room = r; r.onPeers(look, () => { room = null; opening = null; link?.dead(); watch?.(); }); r.onConnection(look); return true; })().catch(() => false);
@@ -19,8 +19,8 @@ export function createOnline(cards) { // cards: 카드가 모두 몇 장인지
 
   // 방을 열고 들어오는 사람을 기다린다. 돌려주는 값은 { link, side, seed, name, deck }
   const host = (name, deck) => new Promise(done => {
-    if (!room.coded) stop(); put({ st: 'open', n: name, v: STAMP }); watch = () => {
-      const p = others().find(p => { const d = duelOf(p); return d?.st === 'join' && d.to === me() && d.v === STAMP && goodDeck(d.deck, cards); }); if (!p) return; watch = null;
+    if (!room.coded) stop(); put({ st: 'open', n: name, v: STAMP, of: deck.length }); watch = () => {
+      const p = others().find(p => { const d = duelOf(p); return d?.st === 'join' && d.to === me() && d.v === STAMP && goodDeck(d.deck, cards) && d.deck.length === deck.length; }); if (!p) return; watch = null;
       const d = duelOf(p), sid = rand(), seed = rand(); link = tie(p.peer, sid, { st: 'play', to: p.peer, sid, seed, n: name, deck }); done({ link, side: 0, seed, name: text(d.n, 8) || '친구', deck: d.deck }); }; watch(); });
   // 열린 방에 들어간다. 다른 사람이 먼저 들어갔거나 방이 사라지면 null
   const join = (peer, name, deck) => new Promise(done => {

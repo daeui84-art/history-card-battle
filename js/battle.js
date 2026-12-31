@@ -1,6 +1,6 @@
 // 컴퓨터와 대전하는 화면. 규칙과 컴퓨터의 생각은 battle-rules.js에 있고, 여기서는 판을 그리고 누른 것을 전해 준다
-import { CARDS, PRINTS, ENERGY, TYPES, fullName, labelOf, versionName, stageOf, rootOf, beforeOf, branchesOf, prizeOf, drawBack } from './cards.js';
-import { Game, LINE, CELLS, deepIn, isBasic, isGrown, isTool, isHelp, isGear, costOf, mustWait, movesOf, rangeOf, shifted, traitOf, topOf, left, maxOf, all, row, comboOf, GEAR, UNLUCKY } from './battle-rules.js';
+import { CARDS, PRINTS, ENERGY, TYPES, fullName, labelOf, versionName, stageOf, rootOf, beforeOf, underOf, branchesOf, prizeOf, drawBack } from './cards.js';
+import { Game, LINE, CELLS, deepIn, isBasic, isGrown, isTool, isHelp, isGear, costOf, mustWait, movesOf, rangeOf, shifted, traitOf, topOf, left, maxOf, all, row, comboOf, fits, GEAR, UNLUCKY } from './battle-rules.js';
 import { REACH, SHORT, cellMap } from './roles.js';
 import { SAY } from './traits.js';
 import { allOf } from './decks.js';
@@ -226,7 +226,12 @@ export function createBattle(root, thumb, ready, onLeave) {
     else if (g.canUse(i)) list.push(['board', () => g.use(i)]);
     return list;
   }
-  const whyNot = ({ i, u }) => school ? school.WHY : first ? '진화 카드가 아닌 인물 카드를 먼저 놓으세요' : !mine() ? '내 차례에 옮길 수 있어요' : u && mine() && S(0).field.includes(u) && movesOf(u).some((_, k) => g.blank(u, k)) ? '닿는 칸에 상대가 없어요. 다른 칸으로 옮겨 보세요' : u ? stay(u) : i === ENERGY ? '이번 차례에는 이미 기력을 붙였어요' : isBasic(i) ? '빈칸이 없어요' : isGrown(i) ? '지금 진화시킬 카드가 없어요' : isGear(i) && CARDS[i].era === '범위 도구' && all(S(0)).some(x => x.gear == null) ? '공격 범위가 달라지는 인물이 없어요' : isGear(i) && GEAR[CARDS[i].effect].fit && all(S(0)).some(x => x.gear == null) ? '이 도구에 맞는 인물이 없어요' : isGear(i) ? '도구는 카드 한 장에 하나씩만 붙여요' : isHelp(i) ? (S(0).helps <= 0 ? '지원 카드는 한 차례에 한 장만 써요' : '지금은 쓸 수 없어요') : g.spare(i) <= 0 ? '장소는 한 차례에 한 장만 써요' : '지금은 쓸 수 없어요';
+  function whyGrow(i) { // 진화할 수 없는 까닭을 꼭 집어 알려 준다
+    const c = CARDS[i], from = CARDS[beforeOf(c)], l = all(S(0)), t = l.filter(u => fits(i, u)), full = `${underOf(c) ? versionName(from) + ' ' : ''}${from.name}`; if (g.held(i)) return '이 카드는 상대의 효과로 이번 차례에 쓸 수 없어요';
+    if (!t.length) return underOf(c) && l.some(u => topOf(u).base === c.base && !stageOf(topOf(u))) ? `먼저 ${versionName(from)}으로 진화한 다음 차례에 놓을 수 있어요` : `진화 카드예요. 판에 있는 ${full} 카드 위에만 놓을 수 있어요`;
+    if (g.n <= 2) return '첫 차례에는 진화할 수 없어요'; const old = t.filter(u => u.born < g.n); if (!old.length) return t.some(u => u.stack.length > 1) ? '방금 진화한 카드예요. 한 차례에 한 번만 진화할 수 있어요' : '이번 차례에 놓은 카드예요. 다음 내 차례부터 진화할 수 있어요'; return '상대 특성 때문에 앞열 카드는 진화할 수 없어요';
+  }
+  const whyNot = ({ i, u }) => school ? school.WHY : first ? '진화 카드가 아닌 인물 카드를 먼저 놓으세요' : !mine() ? '내 차례에 옮길 수 있어요' : u && mine() && S(0).field.includes(u) && movesOf(u).some((_, k) => g.blank(u, k)) ? '닿는 칸에 상대가 없어요. 다른 칸으로 옮겨 보세요' : u ? stay(u) : i === ENERGY ? '이번 차례에는 이미 기력을 붙였어요' : isBasic(i) ? '빈칸이 없어요' : isGrown(i) ? whyGrow(i) : isGear(i) && CARDS[i].era === '범위 도구' && all(S(0)).some(x => x.gear == null) ? '공격 범위가 달라지는 인물이 없어요' : isGear(i) && GEAR[CARDS[i].effect].fit && all(S(0)).some(x => x.gear == null) ? '이 도구에 맞는 인물이 없어요' : isGear(i) ? '도구는 카드 한 장에 하나씩만 붙여요' : isHelp(i) ? (S(0).helps <= 0 ? '지원 카드는 한 차례에 한 장만 써요' : '지금은 쓸 수 없어요') : g.spare(i) <= 0 ? '장소는 한 차례에 한 장만 써요' : '지금은 쓸 수 없어요';
   const stay = u => { const m = S(0); return m.stuck >= g.n ? '상대의 효과로 이번 차례에는 옮길 수 없어요' : u.sleep ? '잠든 카드는 옮길 수 없어요' : m.back.includes(u) ? '앞줄에 빈칸이 없어요. 전투판 카드와는 한 차례에 한 번만 바꿀 수 있어요' : m.stepped ? '이번 차례에는 이미 옮겼어요. 이동은 한 차례에 한 번이에요' : '지금은 옮길 수 없어요'; };
   // 누르기는 브라우저의 click을 기다리지 않고 손을 뗀 자리로 직접 알아낸다. 휴대폰은 카드를 끈 바로 뒤에 누르거나 다른 손가락이 화면에 닿아 있으면 click을 보내지 않는다(12-29에 찾은 버그)
   let letGo = null, stirred = 0, eaten = 0; addEventListener('pointerdown', () => { eaten = 0; }, true); addEventListener('click', e => { if (e.detail > 0 && Date.now() < eaten) { eaten = 0; e.stopPropagation(); e.preventDefault(); } }, true);
@@ -358,7 +363,7 @@ export function createBattle(root, thumb, ready, onLeave) {
     if (!u && can) {
       if (i === ENERGY) add(g.canAttach ? '붙이기' : '이번 차례에는 이미 붙였어요', feed, g.canAttach);
       else if (isBasic(i)) { if (g.canPlace(i, true)) add('전투판에 놓기', () => g.place(i, true)); if (g.canPlace(i, false)) add('벤치에 놓기', () => g.place(i, false)); if (!g.canPlace(i)) add('빈칸이 없어요', null, false); }
-      else if (isGrown(i)) { const t = g.growable(i); add(t.length ? '진화시키기' : g.n <= 2 ? '첫 차례에는 진화할 수 없어요' : '지금 진화할 카드가 없어요', async () => { const [x] = t.length > 1 ? await chooseUnit(t, '진화시킬 카드', 1, true) : t; if (x) await g.grow(i, x); }, t.length > 0); }
+      else if (isGrown(i)) { const t = g.growable(i); add(t.length ? '진화시키기' : whyGrow(i), async () => { const [x] = t.length > 1 ? await chooseUnit(t, '진화시킬 카드', 1, true) : t; if (x) await g.grow(i, x); }, t.length > 0); }
       else if (isGear(i)) { const t = g.gearable(i); add(t.length ? '붙이기' : '붙일 카드가 없어요', async () => { const [x] = t.length > 1 ? await chooseUnit(t, '도구를 붙일 카드', 1, true) : t; if (x) await g.equip(i, x); }, t.length > 0); }
       else add(g.canUse(i) ? '사용하기' : g.spare(i) <= 0 ? '이번 차례에는 더 쓸 수 없어요' : '지금은 쓸 수 없어요', () => g.use(i), g.canUse(i));
     }
