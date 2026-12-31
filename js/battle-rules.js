@@ -7,7 +7,7 @@ import { PASSIVE } from './traits.js';
 import { REACH } from './roles.js';
 import { SKILL_GEAR, RANGE } from './cast-tool.js';
 
-export const GOAL = 7, LINE = 3, CELLS = 6, SEATS = 4, OPEN = 5, PLACES = 1, HELPS = 1; // 이기는 점수, 전투판 한 줄의 칸, 전투판 모든 칸(앞열 0~2, 뒷열 3~5), 벤치 칸, 처음 받는 카드, 한 차례에 쓰는 장소(아이템은 몇 장이든 쓴다. 사용자 결정), 한 차례에 쓰는 지원
+export const GOAL = 7, GOAL30 = 4, goalOf = size => size <= 30 ? GOAL30 : GOAL, LINE = 3, CELLS = 6, SEATS = 4, OPEN = 5, PLACES = 1, HELPS = 1; // 이기는 점수, 전투판 한 줄의 칸, 전투판 모든 칸(앞열 0~2, 뒷열 3~5), 벤치 칸, 처음 받는 카드, 한 차례에 쓰는 장소(아이템은 몇 장이든 쓴다. 사용자 결정), 한 차례에 쓰는 지원
 const who = isPerson;
 export const isBasic = i => who(CARDS[i]) && !stageOf(CARDS[i]), isGrown = i => stageOf(CARDS[i]) > 0, isHelp = i => CARDS[i].kind === 'help', isGear = i => CARDS[i].kind === 'gear', isTool = i => CARDS[i].kind === 'item' || CARDS[i].kind === 'place' || isHelp(i); // isTool은 내 차례에 한 번 쓰고 버리는 카드, isGear는 인물에게 붙여 두는 도구
 export const topOf = u => CARDS[u.stack.at(-1)], maxOf = u => topOf(u).hp + (u.extra || 0) + tallOf(u), left = u => Math.max(0, maxOf(u) - u.hurt), row = s => s.field.filter(Boolean), all = s => [...row(s), ...s.back]; // field는 전투판, back은 벤치
@@ -68,7 +68,7 @@ export const RISK = {
   ...Object.fromEntries([1, 2].map(n => [`붙은 기력 ${n}개를 버린다.`, { run: ({ g, m, u }) => { const k = Math.min(n, u.en); if (k) g.unload(m, u, k); g.say(`기력 ${k}개를 써서 쏘았어요`); }, fear: () => n * 7 }])),
   '붙은 기력을 모두 버린다.': { run: ({ g, m, u }) => { g.unload(m, u, u.en); g.say('대가로 붙은 기력을 모두 버렸어요'); }, fear: ({ u }) => u.en * 9 },
   '이 카드도 쓰러진다.': { run: ({ g, m, u }) => { g.wound(m, u, left(u), true); g.say(`${topOf(u).name} 카드도 함께 무너져요`); }, // 점수를 내주므로, 거의 쓰러질 카드로 쓸 때만 아깝지 않다
-    fear: ({ g, m, u }) => { const give = prizeOf(topOf(u)); return all(m).length < 2 || g.of(m).points + give >= GOAL ? 9999 : 60 + 240 * give + left(u) * .5 + u.en * 9; } },
+    fear: ({ g, m, u }) => { const give = prizeOf(topOf(u)); return all(m).length < 2 || g.of(m).points + give >= g.goal ? 9999 : 60 + 240 * give + left(u) * .5 + u.en * 9; } },
   '쓰고 나면 이 카드가 잠든다.': { run: ({ g, u }) => g.sleep(u), fear: () => 20 },
   '손에 든 카드 2장을 버린다.': { run: ({ g, m }) => thin(g, m, 2), fear: () => 12 },
   '다음 내 차례에 이 카드는 공격할 수 없다.': { run: ({ g, u }) => { u.tired = g.n + 2; g.say(`${topOf(u).name} 카드는 다음 차례에 쉬어요`); }, fear: () => 25 }
@@ -211,7 +211,7 @@ Object.assign(FX, {
 // 지원: 한 차례에 한 장. 카드를 뽑거나 덱과 손을 바꾼다. 덱이 얼마 안 남았으면 컴퓨터는 아낀다
 const deep = (m, n) => m.deck.length > n + 5, few = (n, k) => ({ ok: ({ m }) => m.deck.length > 0, ai: ({ m }) => m.hand.length <= n && deep(m, k) });
 // 트레이너 카드처럼 판을 뒤집는 지원들. fell: 지난 상대 차례에 내 카드가 쓰러졌는지
-const fell = ({ g, m }) => m.fell === g.n - 1, need = m => Math.max(1, GOAL - m.points), other = i => (isHelp(i) || placeCard(i)) && CARDS[i].name !== '온고지신';
+const fell = ({ g, m }) => m.fell === g.n - 1, need = m => Math.max(1, m.goal - m.points), other = i => (isHelp(i) || placeCard(i)) && CARDS[i].name !== '온고지신';
 Object.assign(FX, {
   '덱 위의 카드 5장을 보고 3장을 가져오고 나머지는 버린다.': { ok: ({ m }) => m.deck.length > 0, ai: ({ m }) => cards(m) && deep(m, 5), run: async ({ g, m }) => { const top = lift(m.deck.splice(0, 5)); for (const i of await g.pick(m, top, '가져올 카드', 3)) { drop(top, i); m.hand.push(i); } m.trash.push(...top); } },
   '손에 든 카드가 5장이 될 때까지 뽑는다. 지난 상대 차례에 내 카드가 쓰러졌으면 8장까지 뽑는다.': { ok: x => x.m.deck.length > 0 && x.m.hand.length < (fell(x) ? 9 : 6), ai: x => x.m.hand.length < (fell(x) ? 6 : 4) && deep(x.m, 4), run: x => x.g.draw(x.m, Math.max(0, (fell(x) ? 8 : 5) - x.m.hand.length)) },
@@ -357,12 +357,12 @@ export const COMBOS = [
 ];
 export const comboOf = i => itemCard(i) ? COMBOS.find(c => c.names.includes(CARDS[i].name)) : null;
 
-const seat = (deck, r, name) => ({ name, deck: shuffle([...deck], r), hand: [], trash: [], field: Array(CELLS).fill(null), focus: null, open: false, get front() { return (this.field.includes(this.focus) || this.open && this.back.includes(this.focus)) && this.focus || faces(this).find(Boolean) || null; }, back: [], points: 0, power: 0, more: 0, places: 0, helps: 0, plus: [], later: 0, less: 0, half: false, safe: 0, safeBack: 0, thorn: 0, stuck: 0, rest: 0, blur: 0, free: 0, moved: false, echo: false, used: [], wares: 0, food: 0, soon: 0, guard: null, taunt: null, mirror: 0, ward: false, noItem: 0, lock: null, twice: false, shells: [] });
+const seat = (deck, r, name) => ({ name, goal: GOAL, deck: shuffle([...deck], r), hand: [], trash: [], field: Array(CELLS).fill(null), focus: null, open: false, get front() { return (this.field.includes(this.focus) || this.open && this.back.includes(this.focus)) && this.focus || faces(this).find(Boolean) || null; }, back: [], points: 0, power: 0, more: 0, places: 0, helps: 0, plus: [], later: 0, less: 0, half: false, safe: 0, safeBack: 0, thorn: 0, stuck: 0, rest: 0, blur: 0, free: 0, moved: false, echo: false, used: [], wares: 0, food: 0, soon: 0, guard: null, taunt: null, mirror: 0, ward: false, noItem: 0, lock: null, twice: false, shells: [] });
 // ui: pick(목록에서 고르기), pickUnit, show, coin, fx, say, beat(잠깐 쉬며 화면 고치기)
 // 컴퓨터의 운: 동전의 앞면과 먼저 시작할 확률, 차례를 시작하며 뽑을 때 위의 두 장 가운데 덜 필요한 카드가 오는 확률. 사람의 운은 언제나 반반이다
 export const UNLUCKY = { coin: .3, first: .3, draw: .5 };
 export class Game {
-  constructor(decks, names, ui, { level = 1, random = Math.random, bots = [1], luck = [] } = {}) { this.r = random; this.ui = ui; this.level = level; this.bots = bots; this.luck = luck; this.n = 0; this.s = decks.map((d, k) => seat(d, random, names[k])); this.first = random() < (luck[0]?.first ?? 1 - (luck[1]?.first ?? .5)) ? 0 : 1; this.turn = this.first; this.winner = null; }
+  constructor(decks, names, ui, { level = 1, random = Math.random, bots = [1], luck = [] } = {}) { this.r = random; this.ui = ui; this.level = level; this.bots = bots; this.luck = luck; this.n = 0; this.s = decks.map((d, k) => seat(d, random, names[k])); this.goal = goalOf(Math.max(...decks.map(d => d.length))); for (const s of this.s) s.goal = this.goal; this.first = random() < (luck[0]?.first ?? 1 - (luck[1]?.first ?? .5)) ? 0 : 1; this.turn = this.first; this.winner = null; }
   get me() { return this.s[this.turn]; } get foe() { return this.s[1 - this.turn]; } bot(side) { return this.bots.includes(this.s.indexOf(side)); } of(side) { return this.s[1 - this.s.indexOf(side)]; }
   say(t) { this.ui.say?.(t); } fx(kind, u, n) { this.ui.fx?.(kind, u, n); } async beat(ms = 500) { await this.ui.beat?.(ms); }
   async coin() { const ok = this.r() < (this.luck[this.turn]?.coin ?? .5); await this.ui.coin?.(ok); return ok; }
@@ -519,14 +519,14 @@ export class Game {
       const gain = prizeOf(topOf(u)), win = this.of(side); this.fx('down', u, gain); this.say(`${topOf(u).name} 카드가 쓰러졌어요. ${win.name} ${gain}점!`); side.fell = this.n; await this.beat(900); side.trash.push(...u.stack); const heir = (gift(u).pass || gearOf(u).pass) && u.en && all(side).filter(x => x !== u && left(x) > 0).sort((a, b) => this.want(b) - this.want(a))[0]; if (heir) { this.say(`${gift(u).pass ? traitOf(u).name : CARDS[u.gear].name}: ${topOf(heir).name} 카드가 기력 ${u.en}개를 이어받았어요`); heir.en += u.en; this.fx('charge', heir, u.en); u.en = 0; } this.unload(side, u, u.en); if (u.gear != null) side.trash.push(u.gear); if (side.field.includes(u)) side.field[side.field.indexOf(u)] = null; else drop(side.back, u); win.points += gain;
       if (gearOf(u).last && side.deck.length) { this.say(`${CARDS[u.gear].name}: 카드 ${gearOf(u).last}장을 뽑아요`); await this.draw(side, gearOf(u).last); }
     }
-    for (const side of [this.me, this.foe]) if (side.points >= GOAL) this.end(side, `${side.points}점을 먼저 얻었어요`);
+    for (const side of [this.me, this.foe]) if (side.points >= this.goal) this.end(side, `${side.points}점을 먼저 얻었어요`);
     for (const side of [this.foe, this.me]) if (!row(side).length) { if (!side.back.length) this.end(this.of(side), `${side.name}의 카드가 모두 쓰러졌어요`); const [u] = await this.pickUnit(side, side.back, '전투판에 세울 카드', 1, x => this.value(x)); this.swap(side, u); await this.beat(400); }
   }
   async setup() { // 인물 카드가 나올 때까지 다시 섞어 다섯 장씩 받는다
     for (const s of this.s) { do { s.deck.push(...s.hand.splice(0)); shuffle(s.deck, this.r); s.hand = s.deck.splice(0, OPEN); } while (!s.hand.some(isBasic)); s.deck.unshift(...s.hand.splice(0)); }
     await this.beat(300); await Promise.all([0, 1].map(k => this.ui.mix?.(k))); await Promise.all(this.s.map(s => this.draw(s, OPEN)));
     for (const s of [...this.s].reverse()) { const [i, k = 1] = this.ui.first && !this.bot(s) ? await this.ui.first(this.s.indexOf(s)) : await this.pick(s, s.hand.filter(isBasic), '전투판에 세울 첫 카드', 1, k => CARDS[k].hp + CARDS[k].rare * 20 - (CARDS[k].moves.every(a => a.trait) ? 200 : 0)); drop(s.hand, i); s.field[k] = this.newUnit(i); this.fx('place', s.front); await this.beat(400); }
-    this.say(`${this.s[this.first].name} 먼저 시작해요`); await this.beat(900);
+    this.say(`${this.s[this.first].name} 먼저 시작해요`); await this.beat(900); if (this.goal !== GOAL) { this.say(`30장 빠른 대전이에요. ${this.goal}점을 먼저 얻으면 이겨요`); await this.beat(1100); }
   }
   // 한 단계에서 고장이 나도 판을 끝내지 않고 다음 단계로 넘어간다. 승패가 나거나 그만둔 것은 그대로 전한다
   async safe(work) { try { return await (this.ui.guard ? this.ui.guard(work()) : work()); } catch (e) { if (e instanceof Over || e.stop) throw e; console.error(e); } }
